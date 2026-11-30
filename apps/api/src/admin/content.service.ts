@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import {
   segmentsToScript,
@@ -21,7 +22,13 @@ import {
   type ReviewItemDto,
   type StepUpsertInput,
 } from '@induction/shared';
-import { Prisma, type Question, type QuestionOption, type Step } from '@prisma/client';
+import {
+  Prisma,
+  type ContentStatus,
+  type Question,
+  type QuestionOption,
+  type Step,
+} from '@prisma/client';
 import type { AuthUser } from '../auth/auth.types';
 import { toAvatarDto, toSegments } from '../common/mappers';
 import {
@@ -34,6 +41,10 @@ import {
   stepCreateInputs,
 } from '../content/default-content';
 import type { AvatarKey } from '../content/seed-content';
+import { ExperienceAgent } from '../agents/experience.agent';
+import { needsLegal } from '../agents/content-snapshot';
+import { GovernanceAgent } from '../agents/governance.agent';
+import { awaitingVerification } from '../agents/governance.logic';
 import { PrismaService } from '../prisma/prisma.service';
 import { decideTransition } from './workflow.logic';
 
@@ -92,9 +103,16 @@ function inUse(error: unknown, message: string): never {
   throw error;
 }
 
+/** What SP3 decided when a module was approved, for the review screen. */
+type GovernanceOutcome = { risk: string; decision: string; awaitingVerification: boolean };
+
 @Injectable()
 export class ContentService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly experience: ExperienceAgent,
+    private readonly governance: GovernanceAgent,
+  ) {}
 
   private audit(
     tx: Tx,
@@ -291,6 +309,12 @@ export class ContentService {
       },
       { timeout: 60_000 },
     );
+    // The default content is published directly: register it in the version registry (SP3).
+    const { failed } = await this.governance.baseline();
+    if (failed > 0)
+      throw new ServiceUnavailableException(
+        `The default content was restored, but ${failed} module(s) could not be registered, so learners cannot open them yet. Check that the Orchestrator and SP3 Governance agents are switched on (Agents page); they register automatically once they are.`,
+      );
     return { ok: true };
   }
 
@@ -508,13 +532,27 @@ export class ContentService {
   }
 
   async deleteAvatar(actor: AuthUser, id: string): Promise<{ ok: true }> {
+    // Modules, steps and unit representatives are ON DELETE RESTRICT, so the database refuses
+    // those deletes (below). Conversation lines name their speaker inside the segments JSON,
+    // which has no foreign key, so that one is checked here.
+    if (
+      await this.prisma.step.count({
+        where: { segments: { array_contains: [{ speakerId: id }] } },
+      })
+    )
+      throw new ConflictException(
+        'This avatar speaks lines in a conversation. Give those lines to another presenter first.',
+      );
     try {
       await this.prisma.$transaction(async (tx) => {
         await tx.avatar.delete({ where: { id } });
         await this.audit(tx, actor, 'avatar.delete', 'avatar', id);
       });
     } catch (error) {
-      inUse(error, 'This avatar presents a module or step. Reassign those first.');
+      inUse(
+        error,
+        'This avatar presents a module or step, or represents a business unit. Reassign those first.',
+      );
     }
     return { ok: true };
   }
@@ -534,6 +572,7 @@ export class ContentService {
     if (await this.prisma.businessUnit.findUnique({ where: { name: input.name } })) {
       throw new ConflictException('A business unit with that name already exists');
     }
+    await this.checkRepresentative(input.representativeAvatarId);
     return this.prisma.$transaction(async (tx) => {
       const last = await tx.businessUnit.aggregate({ _max: { order: true } });
       const base = slugify(input.name);
@@ -561,12 +600,19 @@ export class ContentService {
     if (!(await this.prisma.businessUnit.findUnique({ where: { id } }))) {
       throw new NotFoundException('Business unit not found');
     }
+    await this.checkRepresentative(input.representativeAvatarId);
     await this.prisma.$transaction(async (tx) => {
       // The slug is kept: Module 6 steps refer to it by topic.
       await tx.businessUnit.update({ where: { id }, data: input });
       await this.audit(tx, actor, 'businessUnit.update', 'businessUnit', id, { name: input.name });
     });
     return { ok: true };
+  }
+
+  private async checkRepresentative(avatarId: string | null): Promise<void> {
+    if (avatarId && !(await this.prisma.avatar.findUnique({ where: { id: avatarId } }))) {
+      throw new NotFoundException('Representative presenter not found');
+    }
   }
 
   async deleteBusinessUnit(actor: AuthUser, id: string): Promise<{ ok: true }> {
@@ -590,11 +636,12 @@ export class ContentService {
     const [modules, questions] = await Promise.all([
       this.prisma.module.findMany({
         where: { status: { in: ['IN_REVIEW', 'APPROVED'] } },
+        include: { steps: { select: { type: true } } },
         orderBy: { order: 'asc' },
       }),
       this.prisma.question.findMany({
         where: { status: { in: ['IN_REVIEW', 'APPROVED'] } },
-        include: { module: true },
+        include: { module: { include: { steps: { select: { type: true } } } } },
         orderBy: { id: 'asc' },
       }),
     ]);
@@ -606,7 +653,7 @@ export class ContentService {
         moduleTitle: m.title,
         status: m.status,
         version: m.version,
-        needsLegal: m.requiresAcknowledgment,
+        needsLegal: needsLegal(m),
       })),
       ...questions.map((q) => ({
         type: 'question' as const,
@@ -615,7 +662,7 @@ export class ContentService {
         moduleTitle: q.module.title,
         status: q.status,
         version: q.version,
-        needsLegal: q.module.requiresAcknowledgment,
+        needsLegal: needsLegal(q.module),
       })),
     ];
   }
@@ -626,36 +673,30 @@ export class ContentService {
     id: string,
     action: ReviewAction,
     comment: string,
-  ): Promise<{ status: string }> {
+  ): Promise<{ status: string; governance?: GovernanceOutcome }> {
+    const steps = { select: { type: true } } as const;
     const entity =
       type === 'module'
-        ? await this.prisma.module.findUnique({
-            where: { id },
-            include: { _count: { select: { steps: true } } },
-          })
+        ? await this.prisma.module.findUnique({ where: { id }, include: { steps } })
         : null;
     const question =
       type === 'question'
-        ? await this.prisma.question.findUnique({ where: { id }, include: { module: true } })
+        ? await this.prisma.question.findUnique({
+            where: { id },
+            include: { module: { include: { steps } } },
+          })
         : null;
 
     const current = entity ?? question;
     if (!current) throw new NotFoundException('Content not found');
     // Legal review applies to policy modules and to any module that asks for an acknowledgment,
     // so switching the flag off cannot route acknowledgment content around Legal.
-    const moduleId = entity ? entity.id : question?.moduleId;
-    const hasAckStep =
-      !!moduleId &&
-      (await this.prisma.step.count({ where: { moduleId, type: 'ACKNOWLEDGMENT' } })) > 0;
-    const needsLegal =
-      hasAckStep ||
-      (entity ? entity.requiresAcknowledgment : (question?.module.requiresAcknowledgment ?? false));
-
+    const owner = entity ?? question?.module;
     const decision = decideTransition({
       action,
       from: current.status,
       role: actor.role,
-      needsLegal,
+      needsLegal: !!owner && needsLegal(owner),
     });
     if (!decision.ok) {
       // Wrong role is a permission problem; wrong status is a conflict.
@@ -665,19 +706,44 @@ export class ContentService {
         ? new ForbiddenException(decision.reason)
         : new ConflictException(decision.reason);
     }
-    if (entity && action === 'submit' && entity._count.steps === 0) {
+    if (entity && action === 'submit' && entity.steps.length === 0) {
       throw new BadRequestException('Add at least one step before sending this module for review');
     }
 
-    await this.prisma.$transaction(async (tx) => {
-      // Only move the exact version that was checked above. If someone edited it (back to draft,
-      // new version) or another reviewer acted in the meantime, nothing matches and we stop, so
-      // an unreviewed version can never be approved or published by a stale click.
+    // SP2 validation suite: a module or question with blocking issues cannot be sent for review.
+    if (action === 'submit') {
+      const report = entity
+        ? await this.experience.gateSubmit(id)
+        : await this.experience.gateQuestion(id);
+      if (!report.passed) {
+        const list = report.findings
+          .filter((f) => f.severity === 'ERROR')
+          .slice(0, 3)
+          .map((f) => `${f.message} ${f.fix}`)
+          .join(' ');
+        throw new BadRequestException(
+          `The validation suite found ${report.errors} blocking issue(s): ${list} See Agents > Experience for the full remediation list.`,
+        );
+      }
+    }
+
+    /**
+     * Moves the exact version checked above, with its review record and audit entry. If someone
+     * edited it (back to draft, new version) or another reviewer acted in the meantime, nothing
+     * matches and we stop, so an unreviewed version can never move on a stale click.
+     */
+    const move = async (
+      tx: Prisma.TransactionClient,
+      to: ContentStatus,
+      auditAction: string,
+      reviewComment: string,
+      extra: Record<string, unknown> = {},
+    ) => {
       const unchanged = { id, status: current.status, version: current.version };
       const { count } =
         type === 'module'
-          ? await tx.module.updateMany({ where: unchanged, data: { status: decision.to } })
-          : await tx.question.updateMany({ where: unchanged, data: { status: decision.to } });
+          ? await tx.module.updateMany({ where: unchanged, data: { status: to } })
+          : await tx.question.updateMany({ where: unchanged, data: { status: to } });
       if (count !== 1) {
         throw new ConflictException(
           'This content changed while you were looking at it. Refresh and try again.',
@@ -688,16 +754,51 @@ export class ContentService {
           entityType: type,
           entityId: id,
           version: current.version,
-          status: decision.to,
+          status: to,
           reviewerId: actor.id,
-          comment,
+          comment: reviewComment,
         },
       });
-      await this.audit(tx, actor, `${type}.${action}`, type, id, {
-        from: current.status,
-        to: decision.to,
-      });
-    });
-    return { status: decision.to };
+      await this.audit(tx, actor, auditAction, type, id, { from: current.status, to, ...extra });
+    };
+
+    // SP3 governance: policy checks, risk and decision on approval.
+    let governance: GovernanceOutcome | undefined;
+    if (entity && action === 'approve') {
+      const review = await this.governance.review(actor, id);
+      governance = {
+        risk: review.risk,
+        decision: review.decision,
+        awaitingVerification: awaitingVerification(review),
+      };
+      if (review.decision === 'REJECTED') {
+        // Rejected: back to draft, with the remediation package on the governance review.
+        await this.prisma.$transaction((tx) =>
+          move(
+            tx,
+            'DRAFT',
+            'module.reject',
+            'Rejected by governance (SP3): blocking validation issues.',
+            {
+              governance: true,
+            },
+          ),
+        );
+        throw new ConflictException(
+          'Governance rejected this module because it has blocking validation issues. It is back in draft; see Agents > Governance for the remediation list.',
+        );
+      }
+    }
+
+    const apply = (tx: Prisma.TransactionClient) =>
+      move(tx, decision.to, `${type}.${action}`, comment);
+
+    if (entity && action === 'publish') {
+      // SP3 publish gate, immutable registry entry and publish event, in one transaction.
+      await this.governance.publish(actor, id, current.version, apply);
+    } else {
+      await this.prisma.$transaction(apply);
+    }
+    return governance ? { status: decision.to, governance } : { status: decision.to };
   }
 }

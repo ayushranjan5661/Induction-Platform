@@ -34,6 +34,41 @@ export const JOB_STATUSES = ['QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED'] as cons
 export const JobStatusSchema = z.enum(JOB_STATUSES);
 export type JobStatus = z.infer<typeof JobStatusSchema>;
 
+/** SP1 eligibility decision for a learner (blueprint: eligible / ineligible / pending). */
+export const ELIGIBILITIES = ['ELIGIBLE', 'INELIGIBLE', 'PENDING'] as const;
+export const EligibilitySchema = z.enum(ELIGIBILITIES);
+export type Eligibility = z.infer<typeof EligibilitySchema>;
+
+/** Outcome of one agent run in the STS Core telemetry record. */
+export const RUN_OUTCOMES = ['SUCCESS', 'FAILURE', 'BLOCKED', 'SKIPPED'] as const;
+export const RunOutcomeSchema = z.enum(RUN_OUTCOMES);
+export type RunOutcome = z.infer<typeof RunOutcomeSchema>;
+
+/** SP3 risk classification of a module version. */
+export const RISK_LEVELS = ['LOW', 'MEDIUM', 'HIGH'] as const;
+export const RiskLevelSchema = z.enum(RISK_LEVELS);
+export type RiskLevel = z.infer<typeof RiskLevelSchema>;
+
+/** SP3 governance decision. */
+export const GOVERNANCE_DECISIONS = ['APPROVED', 'APPROVED_WITH_REMEDIATION', 'REJECTED'] as const;
+export const GovernanceDecisionSchema = z.enum(GOVERNANCE_DECISIONS);
+export type GovernanceDecision = z.infer<typeof GovernanceDecisionSchema>;
+
+/** SP2 drafts wait for a human (Tier 2: approve before commit). */
+export const DRAFT_STATUSES = ['PENDING_APPROVAL', 'APPROVED', 'REJECTED'] as const;
+export const DraftStatusSchema = z.enum(DRAFT_STATUSES);
+export type DraftStatus = z.infer<typeof DraftStatusSchema>;
+
+/** SP5 evidence integrity of a finished induction. */
+export const EVIDENCE_INTEGRITIES = ['VALID', 'INVALID', 'INCOMPLETE'] as const;
+export const EvidenceIntegritySchema = z.enum(EVIDENCE_INTEGRITIES);
+export type EvidenceIntegrity = z.infer<typeof EvidenceIntegritySchema>;
+
+/** SP5 handover outcome: ready (certificate issued), incomplete evidence, or an escalated exception. */
+export const HANDOVER_STATUSES = ['READY', 'INCOMPLETE', 'EXCEPTION'] as const;
+export const HandoverStatusSchema = z.enum(HANDOVER_STATUSES);
+export type HandoverStatus = z.infer<typeof HandoverStatusSchema>;
+
 export const ATTEMPT_RESULTS = ['CORRECT', 'HINT', 'REVEAL'] as const;
 export const AttemptResultSchema = z.enum(ATTEMPT_RESULTS);
 export type AttemptResult = z.infer<typeof AttemptResultSchema>;
@@ -85,11 +120,34 @@ export const GESTURES = [
 export const GestureSchema = z.enum(GESTURES);
 export type Gesture = z.infer<typeof GestureSchema>;
 
-/** One spoken chunk of a script with the emotion and motion that go with it. */
+/**
+ * A whole-body action tag on a segment (blueprint: emotion, expression, gesture and action).
+ * Abstract names; the web app maps each to a character clip.
+ */
+export const SEGMENT_ACTIONS = [
+  'NONE',
+  'WALK_IN',
+  'GREET',
+  'JUMP',
+  'CHEER',
+  'LAUGH',
+  'LISTEN',
+  'SCRATCH_HEAD',
+] as const;
+export const SegmentActionSchema = z.enum(SEGMENT_ACTIONS);
+export type SegmentAction = z.infer<typeof SegmentActionSchema>;
+
+/**
+ * One spoken chunk of a script with the emotion and motion that go with it.
+ * `speakerId` makes a step a conversation: the presenter (a 2D character, or a realistic 3D model of a fictional person) who speaks
+ * this segment. Null or missing means the step's own presenter.
+ */
 export const ScriptSegmentSchema = z.object({
   text: z.string().trim().min(1).max(1200),
   emotion: EmotionSchema.default('NEUTRAL'),
   gesture: GestureSchema.default('NONE'),
+  speakerId: z.string().min(1).max(64).nullish(),
+  action: SegmentActionSchema.optional(),
 });
 export type ScriptSegment = z.infer<typeof ScriptSegmentSchema>;
 

@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: raincoat-girl-four-directions
+expected_outcome: |
+  A single self-contained HTML page (three.js) with a toon-shaded girl in a yellow raincoat and red rain boots. W/S walk forward and backward, A/D side-step, with feet planted while on the ground, heel-to-toe roll forward, toe-first landings backward, feet not crossing on side-steps, and each arm swinging with the opposite leg. The run includes gait snapshot sheets that were reviewed, and the settle check passes.

@@ -53,6 +53,56 @@ enum JobStatus {
   FAILED
 }
 
+// SP1 eligibility decision. Keep in sync with packages/shared/src/base.ts.
+enum Eligibility {
+  ELIGIBLE
+  INELIGIBLE
+  PENDING
+}
+
+// Outcome of one agent run (STS Core telemetry).
+enum RunOutcome {
+  SUCCESS
+  FAILURE
+  BLOCKED
+  SKIPPED
+}
+
+// SP3 risk classification. Keep in sync with packages/shared/src/base.ts.
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+// SP3 governance decision.
+enum GovernanceDecision {
+  APPROVED
+  APPROVED_WITH_REMEDIATION
+  REJECTED
+}
+
+// SP2 drafts wait for human approval (HITL tier 2).
+enum DraftStatus {
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
+// SP5 evidence integrity.
+enum EvidenceIntegrity {
+  VALID
+  INVALID
+  INCOMPLETE
+}
+
+// SP5 handover outcome.
+enum HandoverStatus {
+  READY
+  INCOMPLETE
+  EXCEPTION
+}
+
 // Avatar expression. Keep in sync with packages/shared/src/index.ts.
 enum Emotion {
   NEUTRAL
@@ -85,13 +135,17 @@ enum Gesture {
 }
 
 model BusinessUnit {
-  id          String @id @default(cuid())
+  id                     String  @id @default(cuid())
   // Module 6 steps use topic "bu-<slug>" so a learner's own unit can play first.
-  slug        String @unique
-  name        String @unique
-  description String
-  order       Int    @unique
-  users       User[]
+  slug                   String  @unique
+  name                   String  @unique
+  description            String
+  order                  Int     @unique
+  users                  User[]
+  // The unit's representative presenter: SP1 routes this unit's topics (bu-<slug>) to them.
+  representativeAvatarId String?
+  // NoAction (refuses, as P2003): deleting a presenter must never silently re-route published topics.
+  representativeAvatar   Avatar? @relation("UnitRepresentative", fields: [representativeAvatarId], references: [id], onDelete: NoAction)
 }
 
 model User {
@@ -134,6 +188,9 @@ model User {
   reviews         ContentReview[]
   auditLogs       AuditLog[]
   aiDraft         AiDraft?
+  learnerContext  LearnerContext?
+  sessionEvidence SessionEvidence[]
+  completion      Completion?
 
   @@index([role])
   @@index([businessUnitId])
@@ -162,9 +219,10 @@ model Avatar {
   // 0.5 (calm) to 1.5 (lively): scales idle motion and speaking rate.
   energy           Float   @default(1)
 
-  modules     Module[]
-  steps       Step[]
-  praiseClips AvatarPraiseClip[]
+  modules          Module[]
+  steps            Step[]
+  praiseClips      AvatarPraiseClip[]
+  representedUnits BusinessUnit[]     @relation("UnitRepresentative")
 }
 
 model AvatarPraiseClip {
@@ -210,7 +268,8 @@ model Step {
   // Presenter override. Null means the module's avatar speaks (lets the two
   // founders share Module 2).
   avatarId String?
-  avatar   Avatar?  @relation(fields: [avatarId], references: [id])
+  // NoAction (refuses, as P2003): deleting a presenter must never silently change published steps (manifest drift).
+  avatar   Avatar?  @relation(fields: [avatarId], references: [id], onDelete: NoAction)
   // Plain narration (captions, hashing). Derived from `segments`.
   script   String   @default("")
   // ScriptSegment[]: [{ text, emotion, gesture }] - validated with Zod.
@@ -432,4 +491,176 @@ model AuditLog {
   // Audit visibility filters by who acted (see audit.logic.ts visibleWhere).
   @@index([actorRole, createdAt])
   @@index([actorId])
+}
+
+/// SP1 output: one learner context per candidate. Upserts are idempotent on
+/// (enrollmentEventId, employeeId): replaying the same event with the same input changes nothing.
+model LearnerContext {
+  id                String      @id @default(cuid())
+  userId            String      @unique
+  user              User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  enrollmentEventId String
+  employeeId        String
+  // SHA-256 of the normalized input, to detect a replay of the same event.
+  inputHash         String
+  eligibility       Eligibility
+  // Rule codes behind the decision, e.g. MISSING_EMPLOYEE_ID.
+  reasons           String[]
+  // Normalized, enriched learner context (synthetic users only).
+  context           Json        @default("{}")
+  // Selected modules, in play order.
+  moduleIds         String[]
+  // TopicRoute[]: which presenter delivers each topic.
+  routes            Json        @default("[]")
+  // Set by SP5 when the induction is finalized; SP1 no longer changes a locked context.
+  lockedAt          DateTime?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  @@unique([enrollmentEventId, employeeId])
+  @@index([eligibility])
+}
+
+/// Kill switch and rate breaker per agent. No row means enabled with the default limit.
+model AgentControl {
+  agentId          String   @id
+  enabled          Boolean  @default(true)
+  maxRunsPerMinute Int      @default(60)
+  updatedById      String?
+  updatedAt        DateTime @updatedAt
+}
+
+/// One STS Core telemetry record per agent run. Details hold codes and counts only, never
+/// names, emails, passwords or links.
+model AgentRun {
+  // run_id
+  id                 String     @id @default(cuid())
+  stsVersion         String     @default("1.0")
+  process            String
+  agentId            String
+  platform           String
+  telemetryClass     String
+  dataClassification String
+  eventType          String
+  outcome            RunOutcome
+  hitlRequired       Boolean    @default(false)
+  hitlTier           Int?
+  policyIds          String[]
+  errorCode          String?
+  durationMs         Int
+  // What the run was about, e.g. the enrollment event id.
+  correlationId      String
+  // Plain id, not a relation: runs are kept after the user is deleted.
+  subjectUserId      String?
+  details            Json       @default("{}")
+  createdAt          DateTime   @default(now())
+
+  @@index([agentId, createdAt])
+  @@index([correlationId])
+  @@index([createdAt])
+}
+
+/// SP2 output awaiting the Policy & Safety gate: an AI-drafted conversation for one step.
+/// Nothing reaches the content until a human approves it (HITL tier 2).
+model ExperienceDraft {
+  id          String      @id @default(cuid())
+  // Plain ids: a deleted module or step keeps the draft history.
+  moduleId    String
+  stepId      String?
+  title       String
+  topic       String      @default("")
+  speakerIds  String[]
+  // ScriptSegment[] with speakerId per segment.
+  segments    Json        @default("[]")
+  // ValidationReport at drafting time.
+  validation  Json        @default("{}")
+  status      DraftStatus @default(PENDING_APPROVAL)
+  createdById String?
+  decidedById String?
+  decidedAt   DateTime?
+  comment     String      @default("")
+  createdAt   DateTime    @default(now())
+
+  @@index([status, createdAt])
+}
+
+/// SP3 decision for one module version: risk, decision, remediation and the independent check.
+model GovernanceReview {
+  id           String             @id @default(cuid())
+  moduleId     String
+  version      Int
+  risk         RiskLevel
+  decision     GovernanceDecision
+  // ValidationFinding[] the approver accepted (warnings) or that blocked approval (errors).
+  remediation  Json               @default("[]")
+  approvedById String?
+  verifiedById String?
+  verifiedAt   DateTime?
+  createdAt    DateTime           @default(now())
+
+  @@index([moduleId, version])
+}
+
+/// SP3 immutable version registry: one row per published module version, with the manifest
+/// (module and steps exactly as approved) and its SHA-256. A trigger refuses updates and deletes.
+model ModuleVersion {
+  id                 String             @id @default(cuid())
+  moduleId           String
+  version            Int
+  manifest           Json
+  manifestHash       String
+  risk               RiskLevel
+  decision           GovernanceDecision
+  governanceReviewId String?
+  // Registered from content already published when the registry started (seed, reset).
+  baseline           Boolean            @default(false)
+  publishedById      String?
+  publishedAt        DateTime           @default(now())
+
+  @@unique([moduleId, version])
+  @@index([manifestHash])
+}
+
+/// SP4 evidence: one row per step a learner finished, tied to the approved manifest.
+model SessionEvidence {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  moduleId      String
+  moduleVersion Int
+  manifestHash  String
+  stepId        String
+  stepType      StepType
+  // What the presenters said (server-side, from the approved script).
+  transcript    String   @default("")
+  // [{ speakerId, emotion, gesture, action }] per segment.
+  expressions   Json     @default("[]")
+  // QUESTION steps: { questionId, questionVersion, attempts, firstCorrect, result }.
+  checkpoint    Json?
+  createdAt     DateTime @default(now())
+
+  @@unique([userId, stepId, manifestHash])
+  @@index([userId, moduleId])
+  @@index([moduleId, createdAt])
+}
+
+/// SP5 output: completion, evidence integrity, certificate and handover status per learner.
+model Completion {
+  id                String            @id @default(cuid())
+  userId            String            @unique
+  user              User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  integrity         EvidenceIntegrity
+  status            HandoverStatus
+  reasons           String[]
+  // Issued only when integrity is VALID; kept on re-runs.
+  certificateSerial String?           @unique
+  evidenceDigest    String?
+  // { modules: [{ moduleId, title, version, manifestHash }] } evidence pointers.
+  pointers          Json              @default("{}")
+  evidenceCount     Int               @default(0)
+  issuedAt          DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  @@index([status])
 }

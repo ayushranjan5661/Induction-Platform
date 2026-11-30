@@ -1,6 +1,8 @@
 import { Controller, ForbiddenException, Get, Query } from '@nestjs/common';
 import {
+  AGENT_INFO,
   AuditQuerySchema,
+  type AgentId,
   type AuditEntryDto,
   type AuditLogDto,
   type AuditQuery,
@@ -170,6 +172,9 @@ export class AuditController {
     for (const a of avatars) out.set(`avatar:${a.id}`, a.name);
     for (const b of units) out.set(`businessUnit:${b.id}`, b.name);
     for (const [id, title] of moduleTitle) out.set(`module:${id}`, title);
+    for (const id of ids('agent')) {
+      if (id in AGENT_INFO) out.set(`agent:${id}`, AGENT_INFO[id as AgentId].name);
+    }
     for (const e of entries) {
       if (e.entityType !== 'step' && e.entityType !== 'question') continue;
       const m = e.entityType === 'question' ? questionModule.get(e.entityId) : null;

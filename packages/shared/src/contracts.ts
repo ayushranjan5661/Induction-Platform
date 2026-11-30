@@ -14,9 +14,16 @@ import {
   type AttemptResult,
   type ContentStatus,
   type Emotion,
+  type DraftStatus,
+  type Eligibility,
   type EnrollmentStatus,
+  type EvidenceIntegrity,
+  type GovernanceDecision,
+  type HandoverStatus,
+  type RiskLevel,
   type Gesture,
   type Role,
+  type RunOutcome,
   type ScriptSegment,
   type StepType,
 } from './base';
@@ -89,6 +96,20 @@ export type CharacterId = z.infer<typeof CharacterIdSchema>;
 export const AvatarAppearanceSchema = z.object({
   /** One of the ready-drawn characters; when set it replaces the built look below. */
   character: CharacterIdSchema.optional(),
+  /**
+   * Present as a realistic 3D human (`male` or `female` model from `public/avatars3d`, see
+   * `apps/web/src/character3d`). Thumbnails and any device without WebGL or the model file
+   * still show the 2D character.
+   */
+  realistic: z.enum(['male', 'female']).optional(),
+  /**
+   * Present as a 3D cartoon (`apps/web/src/toon3d`): the character's look built in 3D and
+   * animated in the browser with a human walk (planted feet, leg IK, heel-to-toe roll),
+   * gestures and lip-sync. Needs no model files. On unless set to `false` (every presenter
+   * is a 3D cartoon by default). Thumbnails and devices without WebGL show the 2D character.
+   * With `realistic` also set, it is shown until the model files are added.
+   */
+  toon3d: z.boolean().optional(),
   /** Body shape. When missing it follows the voice (set by the API). */
   figure: z.enum(FIGURES).optional(),
   build: z.enum(BUILDS).default('regular'),
@@ -383,6 +404,8 @@ export type AvatarUpsertInput = z.infer<typeof AvatarUpsertSchema>;
 export const BusinessUnitUpsertSchema = z.object({
   name: z.string().trim().min(1).max(120),
   description: z.string().trim().max(500).default(''),
+  /** The unit's representative presenter (blueprint SP1/SP4 topic routing). Null: the module's presenter. */
+  representativeAvatarId: z.string().min(1).max(64).nullable().default(null),
 });
 export type BusinessUnitUpsertInput = z.infer<typeof BusinessUnitUpsertSchema>;
 
@@ -447,6 +470,7 @@ export interface BusinessUnitDto {
   name: string;
   description: string;
   order: number;
+  representativeAvatarId: string | null;
 }
 
 export interface ReviewItemDto {
@@ -545,6 +569,9 @@ export interface CandidateDto {
   inviteActive: boolean;
   inviteExpiresAt: string | null;
   createdAt: string;
+  /** SP1 decision; null until the onboarding agent has run for this candidate. */
+  eligibility: Eligibility | null;
+  eligibilityReasons: string[];
 }
 
 export interface AdminUserDto {
@@ -806,6 +833,7 @@ export const AUDIT_CATEGORIES = [
   'CONTENT',
   'REVIEW',
   'AI',
+  'AGENTS',
 ] as const;
 export type AuditCategory = (typeof AUDIT_CATEGORIES)[number];
 
@@ -851,6 +879,290 @@ export interface AuditLogDto {
   actorFilters: AuditActorFilter[];
   /** The viewer's place in the order, for the page's explanation. */
   scope: 'ALL' | 'ADMIN' | 'HR';
+}
+
+/* ------------------------------------------------------------------ */
+/* Agents: orchestrator, subprocess agents, controls and telemetry     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The blueprint's agents: a rule-based orchestrator and one agent per subprocess.
+ * SP1 onboarding (learner context), SP2 experience (conversations and validation), SP3 governance
+ * (risk, approval, version registry), SP4 session (evidence) and SP5 finalize (completion).
+ */
+export const AGENT_IDS = [
+  'orchestrator',
+  'sp1-onboarding',
+  'sp2-experience',
+  'sp3-governance',
+  'sp4-session',
+  'sp5-finalize',
+] as const;
+export const AgentIdSchema = z.enum(AGENT_IDS);
+export type AgentId = z.infer<typeof AgentIdSchema>;
+
+export interface AgentInfo {
+  name: string;
+  process: string;
+  /** HITL tier: 0 none, 1 notify, 2 approve before commit, 3 human performs. */
+  hitlTier: 0 | 1 | 2 | 3;
+  /** Rate breaker default. Learner-facing agents get room for many candidates at once. */
+  defaultMaxRunsPerMinute: number;
+}
+
+export const AGENT_INFO: Record<AgentId, AgentInfo> = {
+  orchestrator: {
+    name: 'Orchestration agent',
+    process: 'Induction orchestration',
+    hitlTier: 0,
+    defaultMaxRunsPerMinute: 600,
+  },
+  'sp1-onboarding': {
+    name: 'Onboarding agent',
+    process: 'SP1 Initiate onboarding and create learner context',
+    hitlTier: 0,
+    defaultMaxRunsPerMinute: 120,
+  },
+  'sp2-experience': {
+    name: 'Experience agent',
+    process: 'SP2 Build avatar conversations and interactive experience',
+    hitlTier: 2,
+    defaultMaxRunsPerMinute: 30,
+  },
+  'sp3-governance': {
+    name: 'Governance agent',
+    process: 'SP3 Governance, approval and publishing',
+    hitlTier: 2,
+    defaultMaxRunsPerMinute: 120,
+  },
+  'sp4-session': {
+    name: 'Session agent',
+    process: 'SP4 Deliver the avatar-led session',
+    hitlTier: 0,
+    defaultMaxRunsPerMinute: 1200,
+  },
+  'sp5-finalize': {
+    name: 'Finalize agent',
+    process: 'SP5 Finalize, handover and continuous improvement',
+    hitlTier: 1,
+    defaultMaxRunsPerMinute: 600,
+  },
+};
+
+/** Kill switch and rate breaker for one agent. Disabling the orchestrator stops every agent. */
+export const AgentControlUpdateSchema = z.object({
+  enabled: z.boolean(),
+  maxRunsPerMinute: z.number().int().min(1).max(10_000),
+});
+export type AgentControlUpdateInput = z.infer<typeof AgentControlUpdateSchema>;
+
+export interface AgentControlDto {
+  agentId: AgentId;
+  name: string;
+  process: string;
+  hitlTier: number;
+  enabled: boolean;
+  maxRunsPerMinute: number;
+  updatedAt: string | null;
+  /** Runs in the last 24 hours, by outcome. */
+  last24h: Record<RunOutcome, number>;
+}
+
+export const AgentRunQuerySchema = z.object({
+  agentId: AgentIdSchema.optional(),
+  outcome: z.enum(['SUCCESS', 'FAILURE', 'BLOCKED', 'SKIPPED']).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(1000).default(25),
+});
+export type AgentRunQuery = z.infer<typeof AgentRunQuerySchema>;
+
+/** One STS Core telemetry record (field names follow the STS schema, camel-cased). */
+export interface AgentRunDto {
+  stsVersion: string;
+  runId: string;
+  process: string;
+  agentId: string;
+  platform: string;
+  telemetryClass: string;
+  dataClassification: string;
+  eventType: string;
+  timestamp: string;
+  durationMs: number;
+  outcome: RunOutcome;
+  hitlRequired: boolean;
+  hitlTier: number | null;
+  policyIds: string[];
+  errorCode: string | null;
+  correlationId: string;
+  /** Codes and counts only; never names, emails, passwords or links. */
+  details: Record<string, unknown>;
+}
+
+export interface AgentRunsDto {
+  total: number;
+  rows: AgentRunDto[];
+}
+
+/** Where a topic's presenter came from when SP1 routed it. */
+export const ROUTE_SOURCES = ['MODULE_PRESENTER', 'STEP_PRESENTER', 'UNIT_REPRESENTATIVE'] as const;
+export type RouteSource = (typeof ROUTE_SOURCES)[number];
+
+export interface TopicRouteDto {
+  moduleId: string;
+  topic: string;
+  avatarId: string;
+  source: RouteSource;
+}
+
+/** SP1 output: the normalized, enriched learner context and its eligibility decision. */
+export interface LearnerContextDto {
+  userId: string;
+  name: string;
+  employeeId: string;
+  enrollmentEventId: string;
+  eligibility: Eligibility;
+  reasons: string[];
+  businessUnit: string | null;
+  moduleIds: string[];
+  routes: TopicRouteDto[];
+  updatedAt: string;
+}
+
+/* SP2: validation suite, remediation and AI conversation drafts       */
+
+export const VALIDATION_CHECKS = [
+  'CONFIDENTIALITY',
+  'EVIDENCE',
+  'CHECKPOINT',
+  'REFERENTIAL',
+  'VOICE',
+  'SAFETY',
+] as const;
+export type ValidationCheck = (typeof VALIDATION_CHECKS)[number];
+
+/** One validation result; `fix` is the remediation step. */
+export interface ValidationFindingDto {
+  code: string;
+  check: ValidationCheck;
+  severity: 'ERROR' | 'WARNING';
+  stepId: string | null;
+  message: string;
+  fix: string;
+}
+
+export interface ValidationReportDto {
+  moduleId: string;
+  passed: boolean;
+  errors: number;
+  warnings: number;
+  findings: ValidationFindingDto[];
+}
+
+/** Ask the experience agent for a conversation between up to three presenters. */
+export const ExperienceDraftRequestSchema = z.object({
+  moduleId: z.string().min(1).max(64),
+  /** The step whose script is replaced; null adds a new step at the end of the module. */
+  stepId: z.string().min(1).max(64).nullable().default(null),
+  title: z.string().trim().min(1).max(200),
+  topic: z.string().trim().max(80).default(''),
+  sourceText: z.string().trim().min(20).max(12_000),
+  speakerIds: z.array(z.string().min(1).max(64)).min(1).max(3),
+});
+export type ExperienceDraftRequest = z.infer<typeof ExperienceDraftRequestSchema>;
+
+export const DraftDecisionSchema = z.object({ comment: z.string().trim().max(1000).default('') });
+export type DraftDecisionInput = z.infer<typeof DraftDecisionSchema>;
+
+export interface ExperienceDraftDto {
+  id: string;
+  moduleId: string;
+  moduleTitle: string;
+  stepId: string | null;
+  title: string;
+  topic: string;
+  speakerIds: string[];
+  segments: ScriptSegment[];
+  status: DraftStatus;
+  validation: ValidationReportDto;
+  createdBy: string | null;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  comment: string;
+  createdAt: string;
+}
+
+/* SP3: governance, version registry */
+
+export interface GovernanceReviewDto {
+  id: string;
+  moduleId: string;
+  moduleTitle: string;
+  version: number;
+  risk: RiskLevel;
+  decision: GovernanceDecision;
+  remediation: ValidationFindingDto[];
+  approvedBy: string | null;
+  /** Who approved, so the UI can tell whether the viewer may verify (names can repeat). */
+  approvedById: string | null;
+  verifiedBy: string | null;
+  /** High risk and not yet checked by an independent verifier: publishing waits for it. */
+  awaitingVerification: boolean;
+  createdAt: string;
+}
+
+export interface ModuleVersionDto {
+  id: string;
+  moduleId: string;
+  moduleTitle: string;
+  version: number;
+  manifestHash: string;
+  risk: RiskLevel;
+  decision: GovernanceDecision;
+  /** Registered from content that was already published when the registry started. */
+  baseline: boolean;
+  publishedBy: string | null;
+  publishedAt: string;
+}
+
+export interface GovernanceDto {
+  reviews: GovernanceReviewDto[];
+  registry: ModuleVersionDto[];
+}
+
+/* SP5: handover, certificate, continuous improvement */
+
+export interface HandoverDto {
+  userId: string;
+  name: string;
+  employeeId: string;
+  integrity: EvidenceIntegrity;
+  status: HandoverStatus;
+  reasons: string[];
+  certificateSerial: string | null;
+  evidenceCount: number;
+  issuedAt: string | null;
+  lockedAt: string | null;
+  updatedAt: string;
+}
+
+export interface CertificateDto {
+  serial: string;
+  name: string;
+  issuedAt: string;
+  modules: { title: string; version: number; manifestHash: string }[];
+  evidenceDigest: string;
+}
+
+export interface InsightsDto {
+  /** Learners in each module now, and those with no activity for three days. */
+  dropOff: { moduleId: string; title: string; inProgress: number; stalled: number }[];
+  /** Average time between steps, from session evidence. */
+  stepLatency: { moduleId: string; title: string; avgSeconds: number | null; samples: number }[];
+  /** Agent run durations over the last 7 days. */
+  agentLatency: { agentId: string; runs: number; avgMs: number; p95Ms: number }[];
+  handover: Record<HandoverStatus, number>;
+  /** Published modules whose content no longer matches the registry (drift monitor). */
+  drift: { moduleId: string; title: string; version: number }[];
 }
 
 /* ------------------------------------------------------------------ */

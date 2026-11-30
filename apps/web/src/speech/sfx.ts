@@ -1,4 +1,4 @@
-/** Sound effects and soft background music, synthesised with the Web Audio API (no audio files). */
+/** Sound effects, synthesised with the Web Audio API (no audio files). */
 import { effectiveVolume } from './settings';
 
 let ctx: AudioContext | null = null;
@@ -73,49 +73,3 @@ export const sfx = {
     [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.13, 0.5, 'triangle', 0.2));
   },
 };
-
-/* Background music: a slow, quiet chord pad. */
-let pad: { gain: GainNode; stop: () => void } | null = null;
-
-export function setMusic(on: boolean): void {
-  const ac = audio();
-  if (!ac) return;
-  if (!on) {
-    if (pad) {
-      const old = pad;
-      pad = null;
-      old.gain.gain.linearRampToValueAtTime(0.0001, ac.currentTime + 0.6);
-      window.setTimeout(old.stop, 800);
-    }
-    return;
-  }
-  const level = 0.035 * effectiveVolume();
-  if (pad) {
-    pad.gain.gain.linearRampToValueAtTime(Math.max(level, 0.0001), ac.currentTime + 0.3);
-    return;
-  }
-  const gain = ac.createGain();
-  gain.gain.setValueAtTime(0.0001, ac.currentTime);
-  gain.gain.linearRampToValueAtTime(Math.max(level, 0.0001), ac.currentTime + 1.5);
-  const filter = ac.createBiquadFilter();
-  filter.type = 'lowpass';
-  filter.frequency.value = 900;
-  filter.connect(gain).connect(ac.destination);
-  const oscillators = [130.81, 196, 261.63, 329.63].map((freq, i) => {
-    const osc = ac.createOscillator();
-    osc.type = i % 2 ? 'sine' : 'triangle';
-    osc.frequency.value = freq;
-    osc.detune.value = (i - 1.5) * 6;
-    // A slow wobble keeps the pad from sounding static.
-    const lfo = ac.createOscillator();
-    const depth = ac.createGain();
-    lfo.frequency.value = 0.07 + i * 0.03;
-    depth.gain.value = 4;
-    lfo.connect(depth).connect(osc.detune);
-    lfo.start();
-    osc.connect(filter);
-    osc.start();
-    return [osc, lfo];
-  });
-  pad = { gain, stop: () => oscillators.flat().forEach((o) => o.stop()) };
-}

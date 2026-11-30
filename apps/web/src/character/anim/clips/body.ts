@@ -64,7 +64,8 @@ function gait(o: GaitOptions, t: number): PartialPose {
     pose[`leg${side}.x`] = o.dir * x - sign * 12;
     pose[`leg${side}.lift`] = lift;
     pose[`leg${side}.bend`] = o.dir;
-    pose[`leg${side}.toe`] = u >= 0.5 ? -o.dir * 12 * Math.sin(Math.PI * (u - 0.5) * 2) : 0;
+    // Toe lift during the swing, in the renderer's units (1 = 18 degrees): a gentle lift, not a flip.
+    pose[`leg${side}.toe`] = u >= 0.5 ? -o.dir * 0.7 * Math.sin(Math.PI * (u - 0.5) * 2) : 0;
   }
   // Arms swing opposite the legs: the right arm goes back as the right foot steps forward.
   const swing = Math.cos(phase * TAU);
@@ -235,7 +236,81 @@ function walkAcross(name: string, direction: 'in' | 'out', from: 1 | -1): Clip {
 }
 
 export const walkIn = walkAcross('walkIn', 'in', -1);
-export const walkOut = walkAcross('walkOut', 'out', 1);
+
+/* Walking off stage, the way a person leaves: look toward the exit, turn and shift the weight,
+ * then step off slowly and pick up speed into a steady walk. */
+const EXIT = {
+  /** Head, eyes, then body turn toward the exit before the first step. */
+  turn: 420,
+  /** The first steps speed up to walking pace. */
+  accel: 650,
+  /** Rig px per ms at walking pace. */
+  speed: 0.27,
+  /** Far enough that the whole figure has left the frame. */
+  distance: 500,
+  /** One stride cycle (two steps) at walking pace, ms: about two steps a second. */
+  period: 1000,
+};
+const EXIT_ACCEL_DIST = (EXIT.speed * EXIT.accel) / 2;
+/** How long walking out takes, ms; the player waits this long before moving on. */
+export const WALK_OUT_MS = Math.round(
+  EXIT.turn + EXIT.accel + (EXIT.distance - EXIT_ACCEL_DIST) / EXIT.speed,
+);
+
+/** Distance covered `t` ms after the first step, and the speed as a fraction of walking pace. */
+function exitTravel(t: number): { dist: number; pace: number } {
+  if (t <= 0) return { dist: 0, pace: 0 };
+  if (t < EXIT.accel) {
+    const pace = t / EXIT.accel;
+    return { dist: (EXIT.speed * t * pace) / 2, pace };
+  }
+  return { dist: EXIT_ACCEL_DIST + EXIT.speed * (t - EXIT.accel), pace: 1 };
+}
+
+function walkOff(name: string, dir: 1 | -1): Clip {
+  // Stride matches walking pace, and the cycle advances with distance, so planted feet never slide.
+  const stride = (EXIT.speed * EXIT.period) / 2;
+  return procedural({
+    name,
+    layer: 'body',
+    duration: WALK_OUT_MS,
+    // Holds off-stage (a loop of its last instant) until another body clip starts.
+    loop: true,
+    loopFrom: WALK_OUT_MS,
+    priority: 3,
+    fade: 200,
+    sample: (t) => {
+      const turning = ease('inOut', Math.min(1, t / EXIT.turn));
+      // The look leads, the body follows: weight onto the back foot, a small dip before stepping.
+      const turnPose: PartialPose = {
+        turn: dir * 0.7 * turning,
+        'head.turn': dir * 0.5 * Math.min(1, turning * 1.6),
+        'gaze.x': dir * 0.7 * Math.min(1, turning * 2),
+        hip: -dir * 4 * turning,
+        'root.y': 5 * Math.sin(Math.PI * turning),
+      };
+      if (t <= EXIT.turn) return turnPose;
+
+      const { dist, pace } = exitTravel(t - EXIT.turn);
+      const cycleT = (dist / (2 * stride)) * EXIT.period;
+      // Steps start small and grow as she picks up speed; the turn is already complete.
+      const cycle = fadeToRest(
+        gait({ ...WALK, dir, period: EXIT.period, stride }, cycleT),
+        Math.min(1, 0.15 + pace),
+      );
+      return {
+        ...cycle,
+        turn: dir * 0.7,
+        'head.turn': dir * 0.5,
+        'gaze.x': dir * 0.6,
+        hip: -dir * 4 * (1 - pace),
+        'root.x': dir * dist,
+      };
+    },
+  });
+}
+
+export const walkOut = walkOff('walkOut', 1);
 
 export const jump: Clip = keyframes({
   name: 'jump',

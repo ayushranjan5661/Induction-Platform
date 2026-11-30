@@ -10,6 +10,7 @@ import {
   type PositionDto,
   type QuestionDto,
   type StepDto,
+  type CertificateDto,
   type SummaryDto,
 } from '@induction/shared';
 import type { z } from 'zod';
@@ -80,5 +81,13 @@ export class LearnerController {
   @Get('summary')
   summary(@CurrentUser() user: AuthUser): Promise<SummaryDto> {
     return this.learner.getSummary(user);
+  }
+
+  /** The completion certificate (SP5), or null until valid evidence earns one. */
+  @Get('certificate')
+  async certificate(
+    @CurrentUser() user: AuthUser,
+  ): Promise<{ certificate: CertificateDto | null }> {
+    return { certificate: await this.learner.getCertificate(user) };
   }
 }

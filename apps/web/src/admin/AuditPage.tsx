@@ -17,6 +17,7 @@ import {
   ROLE_LABEL,
   Select,
   Table,
+  formatDateTime,
 } from '../components/ui';
 import { api, errorMessage, toQuery } from '../lib/api';
 import { exportToExcel } from '../lib/export';
@@ -31,6 +32,7 @@ const CATEGORY: Record<AuditCategory, { label: string; style: string }> = {
   CONTENT: { label: 'Content', style: 'bg-amber-100 text-amber-800' },
   REVIEW: { label: 'Review', style: 'bg-emerald-100 text-emerald-800' },
   AI: { label: 'AI', style: 'bg-pink-100 text-pink-800' },
+  AGENTS: { label: 'Agents', style: 'bg-indigo-100 text-indigo-800' },
 };
 
 const ACTOR_LABEL: Record<AuditActorFilter, string> = {
@@ -62,6 +64,9 @@ const DETAIL_LABEL: Record<string, string> = {
   topic: 'Topic',
   created: 'Created',
   skipped: 'Skipped',
+  enabled: 'Enabled',
+  maxRunsPerMinute: 'Runs per minute',
+  outcome: 'Outcome',
 };
 /** Ids the row already names, or that mean nothing to a reader. */
 const HIDDEN_DETAILS = new Set(['moduleId', 'title', 'name', 'method']);
@@ -87,15 +92,7 @@ const detailText = (details: Record<string, unknown>): string =>
 const roleText = (actor: AuditEntryDto['actor']): string =>
   actor.isSuperAdmin ? 'Super Admin' : actor.role ? ROLE_LABEL[actor.role] : '';
 
-const formatTime = (iso: string): string =>
-  new Date(iso).toLocaleString(undefined, {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
+const formatTime = (iso: string): string => formatDateTime(iso, { year: true, seconds: true });
 
 const toSheetRow = (row: AuditEntryDto) => ({
   When: formatTime(row.createdAt),

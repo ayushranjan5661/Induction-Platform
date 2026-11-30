@@ -23,8 +23,9 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       outDir: candidate ? 'dist-candidate' : 'dist',
-      // The largest chunk is the Excel writer (~500 kB), loaded only when someone exports.
-      chunkSizeWarningLimit: 550,
+      // The largest chunks load on demand: the realistic 3D presenter (Three.js, ~710 kB, only
+      // when a realistic presenter is on screen) and the Excel writer (~500 kB, only on export).
+      chunkSizeWarningLimit: 750,
     },
     server: {
       port: candidate ? 5174 : 5173,

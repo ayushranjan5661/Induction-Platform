@@ -1,0 +1,793 @@
+/**
+ * The 3D cartoon presenter at runtime: renderer, stage camera and lights, and the
+ * procedural walk (planted feet, two-bone leg IK, heel-to-toe roll, hip sway and drop,
+ * counter-rotating shoulders, arms swinging with the opposite leg, a settling step on
+ * stopping), with gestures, talking beats, facial expressions, blinking, eye contact and
+ * viseme lip-sync layered on top. Framework-free; `ToonAvatar.tsx` is the React wrapper.
+ */
+import type { Emotion } from '@induction/shared';
+import * as THREE from 'three';
+import {
+  estimateWordMs,
+  isStressed,
+  MOUTH_SHAPES,
+  visemeAt,
+  visemeTimeline,
+  type VisemeKey,
+} from '../character/visemes';
+import { buildToon, type ToonRig } from './build';
+import {
+  approach,
+  cadenceFor,
+  clamp,
+  crCurve,
+  damp,
+  envelope,
+  GAIT,
+  keyCurve,
+  kneeIk,
+  LEG_REACH,
+  lerp,
+  lerpAngle,
+  spring,
+  sstep,
+  STAND_H,
+  STANCE_PITCH,
+  stepTarget,
+  SWING_PITCH,
+  wrapA,
+  type Spring,
+  type XZ,
+} from './gait.logic';
+import type { ToonLook } from './looks';
+import {
+  blendArm,
+  EMOTION_FACE,
+  gestureFor,
+  REST,
+  talkBeat,
+  type ArmPose,
+  type FaceSet,
+  type GestureDef,
+  type GesturePose,
+} from './poses.logic';
+
+const V3 = THREE.Vector3;
+const LID_OPEN = 0.14;
+const LID_SHUT = 1.42;
+/** Camera framing: floor 4% above the bottom of the box (like the 2D stage), head 3% below the top. */
+const FRAME = { fov: 30, bottom: 0.04, top: 0.03, height: 1.72 };
+
+interface Foot {
+  sd: number;
+  offset: number;
+  stance: boolean;
+  plant: THREE.Vector3;
+  plantYaw: number;
+  lift: THREE.Vector3;
+  liftYaw: number;
+  target: THREE.Vector3;
+  targetYaw: number;
+  G: THREE.Vector3;
+  yaw: number;
+  ankleW: THREE.Vector3;
+  stepDist: number;
+}
+interface Playing {
+  def: GestureDef;
+  t: number;
+  /** Talking beats give way to any real gesture. */
+  beat?: { both: boolean; side: 'L' | 'R' };
+}
+
+export interface ToonPresenterOptions {
+  reducedMotion?: boolean;
+  /** Seeded random for tests and screenshots. */
+  random?: () => number;
+}
+
+export class ToonPresenter {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(FRAME.fov, 1, 0.05, 60);
+  private readonly rig: ToonRig;
+  private readonly sun: THREE.DirectionalLight;
+  private readonly floor: THREE.Mesh;
+  private readonly reduced: boolean;
+  private readonly random: () => number;
+  private raf = 0;
+  private paused = false;
+  private last = 0;
+  private disposed = false;
+  private halfW = 1;
+
+  // locomotion
+  private readonly pos = new V3();
+  private yaw = 0;
+  private readonly vel = new V3();
+  private turn = 0;
+  private phase = 0.05;
+  private cad = 0.85;
+  private w = 0;
+  private amp = 0;
+  private pelvisY = STAND_H;
+  private readonly pelvisYaw: Spring = { x: 0, v: 0 };
+  private readonly lean: Spring = { x: 0, v: 0 };
+  private readonly sideLean: Spring = { x: 0, v: 0 };
+  private readonly feet: Foot[];
+  private target: XZ | null = null;
+  private faceYaw: number | null = null;
+  private pace: number = GAIT.speed;
+  private onArrive: (() => void) | null = null;
+  private offstage = false;
+
+  // upper body and face
+  private readonly armSprings = [0, 1].map(() => ({
+    flex: { x: 0, v: 0 },
+    abd: { x: 0.12, v: 0 },
+  }));
+  private gestures: Playing[] = [];
+  private nextBeat = 1.5;
+  private beatSide: 'L' | 'R' = 'R';
+  private face: FaceSet = { ...EMOTION_FACE.FRIENDLY! };
+  private faceGoal: FaceSet = { ...EMOTION_FACE.FRIENDLY! };
+  private talking = false;
+  private word: { timeline: VisemeKey[]; start: number; ms: number } | null = null;
+  private mouth = { open: 0, wide: 0, round: 0 };
+  private readonly nod: Spring = { x: 0, v: 0 };
+  private look = 0;
+  private glance = { x: 0, y: 0, until: 0, next: 3 };
+  private blinkAt = 1.5;
+  private blinkT = -1;
+  private time = 0;
+  private readonly dangle = [] as { x: Spring; z: Spring }[];
+
+  constructor(host: HTMLElement, look: ToonLook, opts: ToonPresenterOptions = {}) {
+    this.reduced = opts.reducedMotion ?? false;
+    this.random = opts.random ?? Math.random;
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      powerPreference: 'low-power',
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.setClearColor(0x000000, 0);
+    const el = this.renderer.domElement;
+    el.style.width = '100%';
+    el.style.height = '100%';
+    el.style.display = 'block';
+    host.appendChild(el);
+
+    this.scene.add(new THREE.HemisphereLight(0xe9eef8, 0x8c7c72, 1.9));
+    this.sun = new THREE.DirectionalLight(0xfff4e8, 2.1);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(1024, 1024);
+    Object.assign(this.sun.shadow.camera, {
+      left: -1.2,
+      right: 1.2,
+      top: 2,
+      bottom: -0.6,
+      near: 0.5,
+      far: 12,
+    });
+    this.sun.shadow.bias = -0.0006;
+    this.scene.add(this.sun, this.sun.target);
+    this.floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(30, 30),
+      new THREE.ShadowMaterial({ color: 0x0b1020, opacity: 0.28 }),
+    );
+    this.floor.rotation.x = -Math.PI / 2;
+    this.floor.receiveShadow = true;
+    this.scene.add(this.floor);
+
+    this.rig = buildToon(look);
+    this.scene.add(this.rig.root, this.rig.legWorld);
+    for (let i = 0; i < this.rig.danglers.length; i += 1)
+      this.dangle.push({ x: { x: 0, v: 0 }, z: { x: 0, v: 0 } });
+    this.feet = [1, -1].map((sd, i) => ({
+      sd,
+      offset: i === 0 ? 0 : 0.5,
+      stance: true,
+      plant: new V3(),
+      plantYaw: 0,
+      lift: new V3(),
+      liftYaw: 0,
+      target: new V3(),
+      targetYaw: 0,
+      G: new V3(),
+      yaw: 0,
+      ankleW: new V3(),
+      stepDist: 0,
+    }));
+    this.teleport({ x: 0, z: 0 }, 0);
+    this.resize(host.clientWidth || 400, host.clientHeight || 500);
+    this.update(0.016);
+    this.renderer.render(this.scene, this.camera);
+    this.last = performance.now();
+    this.raf = requestAnimationFrame(this.frame);
+  }
+
+  /* ---------------- commands ---------------- */
+
+  /** Puts the presenter somewhere at once, standing with feet together. */
+  teleport(p: XZ, yaw: number): void {
+    this.pos.set(p.x, 0, p.z);
+    this.yaw = yaw;
+    this.vel.set(0, 0, 0);
+    this.turn = 0;
+    this.target = null;
+    for (const f of this.feet) {
+      this.restPos(f, yaw, f.plant);
+      f.plantYaw = yaw + f.sd * GAIT.toeOut;
+      f.stance = true;
+      f.G.copy(f.plant);
+      f.yaw = f.plantYaw;
+    }
+    this.phase = 0.05;
+  }
+
+  /** Walks to a point, then (if `faceYaw` is given) turns on the spot to face that way. */
+  goTo(
+    p: XZ,
+    faceYaw: number | null = null,
+    pace: number = GAIT.speed,
+    onArrive?: () => void,
+  ): void {
+    this.target = { x: p.x, z: p.z };
+    this.faceYaw = faceYaw;
+    this.pace = pace;
+    this.onArrive = onArrive ?? null;
+  }
+
+  /** Walks in from the left edge of the stage to the centre and turns to the audience. */
+  walkIn(): void {
+    this.offstage = false;
+    if (this.reduced) {
+      this.teleport({ x: 0, z: 0 }, 0);
+      return;
+    }
+    this.teleport({ x: -(this.halfW + 0.4), z: 0.05 }, Math.PI / 2);
+    this.goTo({ x: 0, z: 0 }, 0, 0.95);
+  }
+
+  /** Turns and walks off to the right. */
+  walkOut(): void {
+    if (this.reduced) return;
+    this.goTo({ x: this.halfW + 0.7, z: 0.1 }, null, 1.05, () => {
+      this.offstage = true;
+    });
+  }
+
+  /** Back on stage if a cue arrives while the presenter is off it. */
+  private ensureOnStage(): void {
+    if (this.offstage && !this.target) this.walkIn();
+  }
+
+  play(name: string): boolean {
+    if (name === 'walkIn') {
+      this.walkIn();
+      return true;
+    }
+    if (name === 'walkOut') {
+      this.walkOut();
+      return true;
+    }
+    const def = gestureFor(name);
+    if (!def) return false;
+    if (this.reduced && name !== 'NOD' && name !== 'nod') return false;
+    this.ensureOnStage();
+    // A new arm gesture replaces the running one (and any talking beat); a hop or nod adds to it.
+    const armless = name === 'jump' || name === 'NOD' || name === 'nod';
+    if (!armless)
+      this.gestures = this.gestures.filter(
+        (g) => !g.beat && !g.def.pose(0.5).L && !g.def.pose(0.5).R,
+      );
+    this.gestures.push({ def, t: 0 });
+    return true;
+  }
+
+  setEmotion(e: Emotion): void {
+    this.faceGoal = { ...(EMOTION_FACE[e] ?? EMOTION_FACE.NEUTRAL!) };
+  }
+
+  setTalking(on: boolean): void {
+    if (on) this.ensureOnStage();
+    this.talking = on;
+    if (!on) this.word = null;
+  }
+
+  speakWord(text: string, ms?: number): void {
+    const dur = ms && ms > 0 ? ms : estimateWordMs(text);
+    this.word = { timeline: visemeTimeline(text), start: this.time, ms: dur };
+    if (isStressed(text) && !this.reduced) this.nod.v += 1.3;
+  }
+
+  resize(width: number, height: number): void {
+    const w = Math.max(1, width);
+    const h = Math.max(1, height);
+    this.renderer.setSize(w, h, false);
+    const c = this.camera;
+    c.aspect = w / h;
+    const tan = Math.tan(((FRAME.fov / 2) * Math.PI) / 180);
+    const span = 1 - FRAME.bottom - FRAME.top;
+    // Narrow boxes: fit the width of a person with arms out instead of the height.
+    const d = Math.max(FRAME.height / (span * 2 * tan), 1.5 / (2 * tan * c.aspect));
+    const cy = (0.5 - FRAME.bottom) * 2 * d * tan;
+    c.position.set(0, cy, d);
+    c.lookAt(0, cy, 0);
+    c.updateProjectionMatrix();
+    this.halfW = d * tan * c.aspect;
+    if (this.paused) this.renderer.render(this.scene, this.camera);
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    cancelAnimationFrame(this.raf);
+    this.rig.dispose();
+    this.floor.geometry.dispose();
+    (this.floor.material as THREE.Material).dispose();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+    this.renderer.domElement.remove();
+  }
+
+  /** Stops the clock; `step` then moves the animation on (screenshots). */
+  pause(): void {
+    cancelAnimationFrame(this.raf);
+    this.paused = true;
+  }
+
+  /** Steps the animation without the clock (tests, screenshots). */
+  step(dt: number): void {
+    this.update(dt);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Live numbers for the dev lab. */
+  snapshot() {
+    return {
+      x: this.pos.x,
+      z: this.pos.z,
+      yaw: this.yaw,
+      speed: this.vel.length(),
+      phase: this.phase,
+      stance: this.feet.map((f) => f.stance),
+      walking: !!this.target,
+      offstage: this.offstage,
+      gestures: this.gestures.length,
+    };
+  }
+
+  /* ---------------- loop ---------------- */
+
+  private readonly frame = (now: number) => {
+    if (this.disposed) return;
+    const dt = Math.min(0.05, (now - this.last) / 1000);
+    this.last = now;
+    this.update(dt);
+    this.renderer.render(this.scene, this.camera);
+    this.raf = requestAnimationFrame(this.frame);
+  };
+
+  private readonly tA = new V3();
+  private readonly tE = new V3();
+  private readonly tM = new THREE.Matrix4();
+
+  private restPos(f: Foot, yaw: number, out: THREE.Vector3) {
+    return out.set(
+      this.pos.x + Math.cos(yaw) * f.sd * GAIT.footHalf,
+      0,
+      this.pos.z - Math.sin(yaw) * f.sd * GAIT.footHalf,
+    );
+  }
+
+  private update(dt: number): void {
+    this.time += dt;
+    const { rig } = this;
+
+    /* ---- steering ---- */
+    let tgtSpeed = 0;
+    let tgtTurn = 0;
+    if (this.target) {
+      const a = approach(this.pos, this.yaw, this.target, this.faceYaw, this.pace);
+      tgtSpeed = a.speed;
+      tgtTurn = a.turn;
+      if (a.arrived) {
+        this.target = null;
+        const cb = this.onArrive;
+        this.onArrive = null;
+        cb?.();
+      }
+    }
+    const fwd = new V3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+    this.vel.lerp(fwd.multiplyScalar(tgtSpeed), 1 - Math.exp(-dt * 5.5));
+    this.turn = damp(this.turn, tgtTurn, 9, dt);
+    this.yaw += this.turn * dt;
+    this.pos.addScaledVector(this.vel, dt);
+    const F = new V3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+    const L = new V3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    const speed = this.vel.length();
+    const vLF = this.vel.dot(F);
+    const vLL = this.vel.dot(L);
+    const moveDir = speed > 0.04 ? this.vel.clone().divideScalar(speed) : new V3();
+
+    /* ---- gait clock ---- */
+    this.cad = damp(this.cad, cadenceFor(speed, this.turn), 4, dt);
+    this.w = damp(this.w, clamp(speed / 0.32, 0, 1), 5, dt);
+    this.amp = damp(this.amp, clamp(speed / GAIT.speed, 0, 1.25), 5, dt);
+    const moving = speed > 0.04 || Math.abs(this.turn) > 0.15;
+    let settled = true;
+    for (const f of this.feet) {
+      this.restPos(f, this.yaw, this.tA);
+      if (
+        !f.stance ||
+        f.plant.distanceTo(this.tA) > 0.035 ||
+        Math.abs(wrapA(f.plantYaw - (this.yaw + f.sd * GAIT.toeOut))) > 0.15
+      )
+        settled = false;
+    }
+    if (moving || !settled) this.phase = (this.phase + this.cad * dt) % 1;
+
+    // hops (cheer, jump)
+    let hop = 0;
+    let gp: GesturePose = {};
+    const posesL: [ArmPose, number][] = [];
+    const posesR: [ArmPose, number][] = [];
+    const head = { pitch: 0, yaw: 0, roll: 0 };
+    let leanG = 0;
+    this.updateBeats(dt, moving);
+    this.gestures = this.gestures.filter((g) => {
+      g.t += dt;
+      if (g.t >= g.def.duration) return false;
+      const w = g.beat ? 1 : envelope(g.t, g.def.duration);
+      gp = g.beat ? talkBeat(g.t, g.def.duration, g.beat.both, g.beat.side) : g.def.pose(g.t);
+      if (gp.L) posesL.push([gp.L, w]);
+      if (gp.R) posesR.push([gp.R, w]);
+      if (gp.head) {
+        head.pitch += gp.head.pitch * w;
+        head.yaw += gp.head.yaw * w;
+        head.roll += gp.head.roll * w;
+      }
+      leanG += (gp.lean ?? 0) * w;
+      hop = Math.max(hop, gp.hop ?? 0);
+      return true;
+    });
+
+    /* ---- feet ---- */
+    for (let i = 0; i < 2; i += 1) {
+      const f = this.feet[i]!;
+      const other = this.feet[1 - i]!;
+      const p = (this.phase + f.offset) % 1;
+      const inStance = p < GAIT.duty;
+      const computeTarget = (pp: number) => {
+        const t = stepTarget({
+          pos: this.pos,
+          vel: this.vel,
+          yaw: this.yaw,
+          turn: this.turn,
+          cadence: this.cad,
+          phase: pp,
+          side: f.sd,
+          otherPlant: other.plant,
+        });
+        f.target.set(t.x, 0, t.z);
+        f.targetYaw = t.yaw;
+      };
+      if (f.stance && !inStance) {
+        f.stance = false;
+        f.lift.copy(f.plant);
+        f.liftYaw = f.plantYaw;
+      } else if (!f.stance && inStance) {
+        computeTarget(1);
+        f.stance = true;
+        f.plant.copy(f.target);
+        f.plantYaw = f.targetYaw;
+      }
+      const ffwd = new V3(
+        Math.sin(f.stance ? f.plantYaw : f.yaw),
+        0,
+        Math.cos(f.stance ? f.plantYaw : f.yaw),
+      );
+      const d = clamp(moveDir.dot(ffwd), -1, 1);
+      const fw = Math.max(d, 0);
+      const bw = Math.max(-d, 0);
+      let pitch: number;
+      let arc = 0;
+      if (f.stance) {
+        const u = p / GAIT.duty;
+        f.G.copy(f.plant);
+        f.yaw = f.plantYaw;
+        pitch = this.amp * (fw * keyCurve(STANCE_PITCH, u) + bw * keyCurve(STANCE_PITCH, 1 - u));
+      } else {
+        const s = (p - GAIT.duty) / (1 - GAIT.duty);
+        computeTarget(p);
+        const e = sstep(s);
+        f.G.copy(f.lift).lerp(f.target, e);
+        f.yaw = lerpAngle(f.liftYaw, f.targetYaw, e);
+        f.stepDist = Math.hypot(f.target.x - f.lift.x, f.target.z - f.lift.z);
+        const liftH = 0.062 * clamp(f.stepDist / 0.13, 0.35, 1.1);
+        const hF = Math.sin(Math.PI * Math.pow(s, 0.8));
+        const hB = Math.sin(Math.PI * Math.pow(1 - s, 0.8));
+        const hS = Math.sin(Math.PI * s);
+        arc = liftH * (fw * hF + bw * hB + (1 - fw - bw) * hS);
+        pitch = this.amp * (fw * crCurve(SWING_PITCH, s) + bw * crCurve(SWING_PITCH, 1 - s));
+      }
+      pitch = clamp(pitch, -0.72, 0.36);
+      // roll over the heel (toe up) or the ball of the foot (heel up)
+      const piv = new V3(0, 0, pitch > 0 ? GAIT.heelZ : GAIT.ballZ);
+      const foot = rig.legs[i]!.foot;
+      foot.rotation.set(0, f.yaw, 0);
+      foot.position.set(0, 0, 0);
+      foot.updateMatrix();
+      const pw = piv.clone().applyMatrix4(foot.matrix).add(f.G);
+      pw.y += arc + hop;
+      foot.rotation.set(-pitch, f.yaw, 0);
+      foot.updateMatrix();
+      const rp = piv.clone().applyMatrix4(foot.matrix);
+      foot.position.copy(pw).sub(rp);
+      foot.updateMatrixWorld(true);
+      f.ankleW.set(0, GAIT.ankleY, GAIT.ankleZ).applyMatrix4(foot.matrixWorld);
+    }
+
+    /* ---- pelvis: weight shift, hip drop, rotation, bob; idle sway while standing ---- */
+    const ph = this.phase;
+    const w = this.w;
+    const idle = (1 - w) * (this.reduced ? 0 : 1);
+    const sway =
+      0.024 * w * Math.sin(2 * Math.PI * (ph - 0.05)) + 0.012 * idle * Math.sin(this.time * 0.7);
+    const roll =
+      0.05 * w * Math.sin(2 * Math.PI * (ph - 0.05)) + 0.02 * idle * Math.sin(this.time * 0.7);
+    const bob = -0.01 * w * (0.5 + 0.5 * Math.cos(4 * Math.PI * (ph - 0.05)));
+    const fL = this.tA.copy(this.feet[0]!.G).sub(this.pos).dot(F);
+    const fR = this.tA.copy(this.feet[1]!.G).sub(this.pos).dot(F);
+    spring(this.pelvisYaw, clamp(-0.36 * (fL - fR), -0.14, 0.14), dt, 12, 0.8);
+    this.pelvisY = damp(this.pelvisY, STAND_H + bob - 0.006 * idle, 12, dt);
+    rig.root.position.copy(this.pos);
+    rig.root.position.y = hop;
+    rig.root.rotation.y = this.yaw;
+    rig.pelvis.position.set(sway, this.pelvisY, 0);
+    rig.pelvis.rotation.set(0.02 * w, this.pelvisYaw.x, roll, 'YXZ');
+    rig.root.updateMatrixWorld(true);
+    let drop = 0;
+    for (let i = 0; i < 2; i += 1) {
+      const f = this.feet[i]!;
+      if (!f.stance) continue;
+      rig.hips[i]!.getWorldPosition(this.tA);
+      const dh = Math.hypot(this.tA.x - f.ankleW.x, this.tA.z - f.ankleW.z);
+      const maxV = Math.sqrt(Math.max(LEG_REACH * LEG_REACH - dh * dh, 0.01));
+      drop = Math.max(drop, this.tA.y - f.ankleW.y - maxV);
+    }
+    if (drop > 0) {
+      this.pelvisY -= drop;
+      rig.pelvis.position.y = this.pelvisY;
+      rig.root.updateMatrixWorld(true);
+    }
+
+    /* ---- two-bone leg IK, knees track the feet ---- */
+    const pFwd = new V3(
+      Math.sin(this.yaw + this.pelvisYaw.x),
+      0,
+      Math.cos(this.yaw + this.pelvisYaw.x),
+    );
+    for (let i = 0; i < 2; i += 1) {
+      const f = this.feet[i]!;
+      const leg = rig.legs[i]!;
+      const H = rig.hips[i]!.getWorldPosition(new V3());
+      const pole = new V3(Math.sin(f.yaw), 0, Math.cos(f.yaw))
+        .multiplyScalar(0.7)
+        .addScaledVector(pFwd, 0.3)
+        .normalize();
+      const toA = f.ankleW.clone().sub(H);
+      const u = toA.clone().divideScalar(toA.length() || 1);
+      const k = kneeIk(toA.length());
+      const pp = pole.clone().addScaledVector(u, -pole.dot(u)).normalize();
+      const K = H.clone().addScaledVector(u, k.along).addScaledVector(pp, k.out);
+      this.orientBone(leg.thigh, H, K, pole);
+      this.orientBone(leg.shin, K, H.clone().addScaledVector(u, k.dist), pole);
+    }
+
+    /* ---- upper body ---- */
+    spring(this.lean, 0.075 * clamp(vLF / GAIT.speed, -0.25, 1.4) + 0.02 * w + leanG, dt, 8, 0.9);
+    spring(this.sideLean, -0.035 * clamp(vLL / 0.45, -1, 1), dt, 8, 0.9);
+    const breath = Math.sin(this.time * 2.1);
+    rig.spine.rotation.set(
+      this.lean.x,
+      -1.5 * this.pelvisYaw.x,
+      -0.6 * roll + this.sideLean.x,
+      'YXZ',
+    );
+    rig.torso.scale.set(1 + 0.006 * breath, 1 + 0.008 * breath, 1 + 0.012 * breath);
+    const latL = this.tA.copy(this.feet[0]!.G).sub(this.pos).dot(L) - GAIT.footHalf;
+    const latR = this.tA.copy(this.feet[1]!.G).sub(this.pos).dot(L) + GAIT.footHalf;
+    for (let i = 0; i < 2; i += 1) {
+      const a = rig.arms[i]!;
+      const s = this.armSprings[i]!;
+      const own = a.sd > 0 ? fL : fR;
+      const opp = a.sd > 0 ? fR : fL;
+      // the arm swings with the OPPOSITE leg
+      const swing = clamp(1.35 * (opp - own), -0.42, 0.42);
+      const flex = spring(s.flex, swing + 0.04 * w, dt, 12, 0.82);
+      const abd = spring(
+        s.abd,
+        0.12 + 0.25 * (a.sd > 0 ? latL : -latR) - 0.07 * Math.max(flex, 0),
+        dt,
+        11,
+        0.8,
+      );
+      let pose: ArmPose = {
+        ...REST,
+        flex,
+        abd,
+        elbow: 0.22 + 0.4 * Math.max(flex, 0) + 0.08 * this.amp,
+      };
+      for (const [g, gw] of a.sd > 0 ? posesL : posesR) pose = blendArm(pose, g, gw);
+      a.sh.position.y = rig.shoulderY + 0.003 * breath;
+      a.sh.rotation.set(-pose.flex, a.sd * pose.twist, a.sd * pose.abd, 'ZXY');
+      a.el.rotation.set(-pose.elbow, 0, 0);
+      a.hand.rotation.set(-pose.wristX, a.sd * pose.wristY, 0);
+      for (let j = 0; j < 3; j += 1) a.fingers[j]!.rotation.set(0, 0, -a.sd * pose.curl[j]!);
+      a.thumb.rotation.set(lerp(-1.45, -0.25, pose.thumb), 0, -a.sd * 0.5 * pose.thumb);
+    }
+
+    /* ---- face and head ---- */
+    const fg = this.faceGoal;
+    const fc = this.face;
+    for (const k of Object.keys(fg) as (keyof FaceSet)[]) fc[k] = damp(fc[k], fg[k], 6, dt);
+    this.updateMouth(dt);
+    rig.face.brows.forEach((b, i) => {
+      const sd = i === 0 ? 1 : -1;
+      const y0 = (b.userData.y0 ??= b.position.y) as number;
+      b.position.y = y0 + 0.03 * fc.brow + 0.012 * Math.max(0, this.nod.x);
+      b.rotation.z = -sd * 0.32 * (fc.tilt + 0.18);
+    });
+    spring(this.nod, 0, dt, 9, 0.45);
+    // eye contact: look toward the camera, into the walking direction while walking
+    const camAng = Math.atan2(
+      this.camera.position.x - this.pos.x,
+      this.camera.position.z - this.pos.z,
+    );
+    const toCam = wrapA(camAng - this.yaw);
+    const lookT = this.target ? clamp(toCam * 0.35, -0.5, 0.5) : clamp(toCam * 0.6, -0.6, 0.6);
+    this.look = damp(this.look, lookT + clamp(this.turn * 0.15, -0.3, 0.3), 5, dt);
+    rig.headPivot.rotation.set(
+      -this.lean.x * 0.8 +
+        0.02 * w * Math.sin(4 * Math.PI * (ph - 0.12)) +
+        fc.headPitch +
+        head.pitch +
+        0.07 * this.nod.x,
+      0.5 * this.pelvisYaw.x + this.look + head.yaw,
+      -(0.4 * roll + this.sideLean.x) * 0.8 + fc.headRoll + head.roll,
+      'YXZ',
+    );
+    this.updateEyes(dt, toCam);
+
+    /* ---- swinging parts (ponytail, braids, earrings, drawstrings) ---- */
+    rig.danglers.forEach((g, i) => {
+      const s = this.dangle[i]!;
+      const accel = clamp(vLF, -1, 1);
+      spring(
+        s.x,
+        0.25 * accel + 0.04 * w * Math.sin(4 * Math.PI * ph + 1) - 0.4 * this.lean.x,
+        dt,
+        10,
+        0.35,
+      );
+      spring(s.z, 0.9 * roll - 0.3 * this.turn * 0.2, dt, 10, 0.35);
+      g.rotation.set(s.x.x, 0, s.z.x);
+    });
+
+    /* ---- light follows ---- */
+    this.sun.position.set(this.pos.x - 1.6, 3.6, this.pos.z + 2.6);
+    this.sun.target.position.set(this.pos.x, 0.6, this.pos.z);
+  }
+
+  private updateBeats(dt: number, moving: boolean): void {
+    if (this.reduced) return;
+    const busy = this.gestures.some((g) => !g.beat && (g.def.pose(0.5).L || g.def.pose(0.5).R));
+    if (!this.talking || moving || busy) {
+      this.nextBeat = Math.max(this.nextBeat, this.time + 0.8);
+      return;
+    }
+    if (this.time < this.nextBeat || this.gestures.some((g) => g.beat)) return;
+    const duration = 1.1 + this.random() * 0.6;
+    const both = this.random() < 0.3;
+    this.beatSide = this.beatSide === 'R' ? 'L' : 'R';
+    this.gestures.push({
+      def: { duration, pose: () => ({}) },
+      t: 0,
+      beat: { both, side: this.beatSide },
+    });
+    this.nextBeat = this.time + duration + 0.7 + this.random() * 1.8;
+  }
+
+  private updateMouth(dt: number): void {
+    let goal = { open: 0, wide: 0, round: 0 };
+    if (this.talking) {
+      if (this.word) {
+        const progress = ((this.time - this.word.start) * 1000) / this.word.ms;
+        if (progress >= 1.15) this.word = null;
+        else {
+          const s = MOUTH_SHAPES[visemeAt(this.word.timeline, progress)];
+          goal = { open: s.open, wide: s.wide, round: s.round };
+        }
+      } else {
+        // no word timing from the voice: a generic talking rhythm
+        const t = this.time;
+        goal = {
+          open: 0.25 + 0.25 * Math.max(0, Math.sin(t * 11) * Math.sin(t * 3.7 + 1)),
+          wide: 0.1,
+          round: 0,
+        };
+      }
+    }
+    const m = this.mouth;
+    m.open = damp(m.open, goal.open, 22, dt);
+    m.wide = damp(m.wide, goal.wide, 18, dt);
+    m.round = damp(m.round, goal.round, 18, dt);
+    const fc = this.face;
+    const open = Math.max(m.open * 0.85, fc.open);
+    const cav = this.rig.face.cavity;
+    cav.scale.set(0.78 + 0.28 * m.wide - 0.3 * m.round + 0.1 * fc.smile, Math.max(0.001, open), 1);
+    cav.visible = open > 0.03;
+    this.rig.face.shapeMouth(
+      clamp(fc.smile * (1 - 0.6 * open), -1, 1),
+      clamp(m.wide * 0.6 - m.round * 0.5, -0.6, 0.6),
+    );
+  }
+
+  private updateEyes(dt: number, toCam: number): void {
+    const { lids, gaze } = this.rig.face;
+    // glances away now and then, back to the audience
+    if (!this.reduced && this.time > this.glance.next) {
+      this.glance = {
+        x: (this.random() - 0.5) * 1.4,
+        y: (this.random() - 0.3) * 0.6,
+        until: this.time + 0.5 + this.random() * 0.6,
+        next: this.time + 3 + this.random() * 4,
+      };
+    }
+    const away = this.time < this.glance.until;
+    const gx = clamp(
+      (away ? this.glance.x : clamp((toCam - this.look) * 1.2, -1, 1)) * 0.012,
+      -0.013,
+      0.013,
+    );
+    const gy = (away ? this.glance.y : 0) * 0.01;
+    for (const g of gaze) {
+      g.position.x = damp(g.position.x, gx, 14, dt);
+      g.position.y = damp(g.position.y, gy, 14, dt);
+    }
+    if (this.blinkT < 0 && this.time > this.blinkAt) this.blinkT = 0;
+    let b = 0;
+    if (this.blinkT >= 0) {
+      this.blinkT += dt / 0.16;
+      b = this.blinkT >= 1 ? 0 : Math.sin(Math.PI * this.blinkT);
+      if (this.blinkT >= 1) {
+        this.blinkT = -1;
+        this.blinkAt = this.time + (this.random() < 0.18 ? 0.25 : 2 + this.random() * 3.2);
+      }
+    }
+    const open = LID_OPEN + 0.55 * this.face.lid;
+    for (const l of lids) l.rotation.x = lerp(open, LID_SHUT, b);
+  }
+
+  private readonly bx = new V3();
+  private readonly by = new V3();
+  private readonly bz = new V3();
+  private orientBone(
+    obj: THREE.Object3D,
+    from: THREE.Vector3,
+    to: THREE.Vector3,
+    pole: THREE.Vector3,
+  ) {
+    this.by.copy(from).sub(to).normalize();
+    this.bz.copy(pole).addScaledVector(this.by, -pole.dot(this.by)).normalize();
+    this.bx.crossVectors(this.by, this.bz);
+    this.tM.makeBasis(this.bx, this.by, this.bz);
+    obj.quaternion.setFromRotationMatrix(this.tM);
+    obj.position.copy(from);
+  }
+}

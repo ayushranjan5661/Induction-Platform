@@ -89,6 +89,11 @@ const FEEDBACK_COMMENTS = [
 
 async function clearDatabase(): Promise<void> {
   // Children first, so foreign keys are never violated.
+  // Agent history points at modules and users that are about to be replaced. ModuleVersion is
+  // append-only (DB trigger) and is kept; new modules are registered when first played.
+  await prisma.agentRun.deleteMany();
+  await prisma.experienceDraft.deleteMany();
+  await prisma.governanceReview.deleteMany();
   await prisma.auditLog.deleteMany();
   await prisma.contentReview.deleteMany();
   await prisma.avatarJob.deleteMany();
@@ -103,6 +108,8 @@ async function clearDatabase(): Promise<void> {
   await prisma.step.deleteMany();
   await prisma.module.deleteMany();
   await prisma.avatarPraiseClip.deleteMany();
+  // Representatives refuse presenter deletes (ON DELETE NO ACTION): release them before removing the presenters.
+  await prisma.businessUnit.updateMany({ data: { representativeAvatarId: null } });
   await prisma.avatar.deleteMany();
   await prisma.mediaAsset.deleteMany();
   await prisma.user.deleteMany();

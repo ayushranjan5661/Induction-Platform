@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type ReactElement } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Avatar } from '../avatar/Avatar';
+import { ModuleList } from '../components/ModuleList';
 import { Button, ErrorNote, Loading } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { useLogout } from '../lib/auth';
@@ -91,6 +92,20 @@ export function WelcomePage(): ReactElement {
               style={{ width: `${(done / Math.max(1, modules.length)) * 100}%` }}
             />
           </div>
+          {done > 0 && (
+            <div className="mt-8">
+              <h2 className="mb-3 text-sm font-semibold uppercase tracking-widest text-blue-200">
+                Your modules
+              </h2>
+              <ModuleList
+                modules={modules}
+                position={position}
+                onReplay={(id) => navigate(`/induction?module=${encodeURIComponent(id)}`)}
+                onContinue={() => navigate('/induction')}
+                onPlayFromStart={() => navigate('/induction?from=start')}
+              />
+            </div>
+          )}
         </section>
 
         {host && (

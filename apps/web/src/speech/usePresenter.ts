@@ -1,9 +1,10 @@
 /** Drives an avatar through a list of script segments: voice, face, gestures and captions. */
-import type { AvatarDto, Clip, Emotion, Gesture } from '@induction/shared';
+import type { AvatarDto, Clip, Emotion, Gesture, SegmentAction } from '@induction/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ActionCue, GestureCue, WordCue } from '../avatar/Avatar';
 import type { ClipName } from '../character/controller';
 import { estimateWordMs } from '../character/visemes';
+import { ACTION_TO_CLIPS } from './conversation';
 import { EMOTION_VOICE, narrator } from './narrator';
 
 export interface Caption {
@@ -28,15 +29,23 @@ export interface PresenterView {
   caption: Caption | null;
 }
 
+/** A spoken line, optionally with a whole-body action tag (blueprint SP2). */
+export type PresentedClip = Clip & { action?: SegmentAction };
+
 export interface Presenter {
   view: PresenterView;
   /** Speaks the segments in order. Resolves true if it reached the end. */
-  present: (segments: readonly Clip[], avatar: AvatarDto) => Promise<boolean>;
+  present: (segments: readonly PresentedClip[], avatar: AvatarDto) => Promise<boolean>;
   /** Plays a gesture without speaking. */
   gesture: (name: Gesture) => void;
   /** Plays character clips by name, such as `walkIn`, or `jump` with `cheer`. */
   act: (...names: ClipName[]) => void;
   setEmotion: (emotion: Emotion) => void;
+  /**
+   * Forgets the last gesture and action cues. Call it with a presenter swap: a presenter plays
+   * the cue it finds when it appears, which must be one meant for it, not the one before.
+   */
+  clearCues: () => void;
   stop: () => void;
 }
 
@@ -72,8 +81,13 @@ export function usePresenter(initialEmotion: Emotion = 'FRIENDLY'): Presenter {
 
   const setEmotion = useCallback((emotion: Emotion) => setView((v) => ({ ...v, emotion })), []);
 
+  const clearCues = useCallback(
+    () => setView((v) => (v.gesture || v.action ? { ...v, gesture: null, action: null } : v)),
+    [],
+  );
+
   const present = useCallback(
-    async (segments: readonly Clip[], avatar: AvatarDto): Promise<boolean> => {
+    async (segments: readonly PresentedClip[], avatar: AvatarDto): Promise<boolean> => {
       run.current += 1;
       const id = run.current;
       for (const segment of segments) {
@@ -87,10 +101,15 @@ export function usePresenter(initialEmotion: Emotion = 'FRIENDLY'): Presenter {
         nonce.current += 1;
         const cue =
           segment.gesture === 'NONE' ? null : { name: segment.gesture, nonce: nonce.current };
+        const actionCue =
+          segment.action && segment.action !== 'NONE'
+            ? { names: ACTION_TO_CLIPS[segment.action], nonce: (nonce.current += 1) }
+            : null;
         setView((v) => ({
           ...v,
           emotion: segment.emotion,
           gesture: cue ?? v.gesture,
+          action: actionCue ?? v.action,
           speaking: true,
           caption: { text: segment.text, from: 0, to: segment.text.length, wordFrom: 0, wordTo: 0 },
         }));
@@ -128,7 +147,7 @@ export function usePresenter(initialEmotion: Emotion = 'FRIENDLY'): Presenter {
   useEffect(() => () => narrator.cancel(), []);
 
   return useMemo(
-    () => ({ view, present, gesture, act, setEmotion, stop }),
-    [view, present, gesture, act, setEmotion, stop],
+    () => ({ view, present, gesture, act, setEmotion, clearCues, stop }),
+    [view, present, gesture, act, setEmotion, clearCues, stop],
   );
 }

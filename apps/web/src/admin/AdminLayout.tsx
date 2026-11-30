@@ -30,9 +30,11 @@ const NAV: Record<Exclude<Role, 'LEARNER'>, { title: string; groups: NavGroup[] 
         items: [
           { to: '/admin/avatars', label: 'Presenters' },
           { to: '/admin/content', label: 'Content and questions' },
+          { to: '/admin/business-units', label: 'Business units' },
           { to: '/admin/ai', label: 'AI assistant' },
         ],
       },
+      { heading: 'Automation', items: [{ to: '/admin/agents', label: 'Agents' }] },
       {
         heading: 'Access',
         items: [
@@ -57,6 +59,7 @@ const NAV: Record<Exclude<Role, 'LEARNER'>, { title: string; groups: NavGroup[] 
         items: [
           { to: '/admin/review', label: 'Review queue' },
           { to: '/admin/content', label: 'Content' },
+          { to: '/admin/governance', label: 'Governance' },
         ],
       },
     ],

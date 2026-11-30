@@ -17,7 +17,7 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['apps/api/**/*.ts', 'packages/shared/**/*.ts', '*.mjs'],
+    files: ['apps/api/**/*.ts', 'packages/shared/**/*.ts', '*.mjs', '.claude/**/*.mjs'],
     languageOptions: { globals: globals.node },
   },
   {

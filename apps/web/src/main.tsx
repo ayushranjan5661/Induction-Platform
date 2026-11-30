@@ -19,6 +19,9 @@ import { LoginPage } from './pages/LoginPage';
 function page<K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) {
   return lazy(() => load().then((m): { default: ComponentType } => ({ default: m[name] })));
 }
+const AgentsPage = page(() => import('./admin/AgentsPage'), 'AgentsPage');
+const GovernancePage = page(() => import('./admin/AgentPanels'), 'GovernancePage');
+const BusinessUnitsPage = page(() => import('./admin/SetupPages'), 'BusinessUnitsPage');
 const AuditPage = page(() => import('./admin/AuditPage'), 'AuditPage');
 const AiPage = page(() => import('./admin/AiPage'), 'AiPage');
 const AvatarsPage = page(() => import('./admin/AvatarsPage'), 'AvatarsPage');
@@ -32,6 +35,14 @@ const CandidatesPage = page(() => import('./hr/CandidatesPage'), 'CandidatesPage
 const CompletePage = page(() => import('./pages/CompletePage'), 'CompletePage');
 const PlayerPage = page(() => import('./pages/PlayerPage'), 'PlayerPage');
 const WelcomePage = page(() => import('./pages/WelcomePage'), 'WelcomePage');
+/** Dev-only test bench for the realistic 3D avatar; not part of production builds. */
+const AvatarLabPage = import.meta.env.DEV
+  ? page(() => import('./pages/AvatarLabPage'), 'AvatarLabPage')
+  : null;
+/** Dev-only test bench for the 3D cartoon presenter; not part of production builds. */
+const ToonLabPage = import.meta.env.DEV
+  ? page(() => import('./pages/ToonLabPage'), 'ToonLabPage')
+  : null;
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
@@ -77,6 +88,8 @@ const staffRoutes = (
     <Route path="/" element={<HomeRedirect />} />
     <Route path="/login" element={<LoginPage />} />
     <Route path="/change-password" element={<ChangePasswordPage />} />
+    {AvatarLabPage ? <Route path="/dev/avatar3d" element={<AvatarLabPage />} /> : null}
+    {ToonLabPage ? <Route path="/dev/toon3d" element={<ToonLabPage />} /> : null}
 
     {/* HR panel */}
     <Route
@@ -102,9 +115,12 @@ const staffRoutes = (
       <Route element={<RequireRole roles={['ADMIN']} outlet />}>{reportRoutes}</Route>
       <Route path="content" element={<ContentPage />} />
       <Route path="review" element={<ReviewPage />} />
+      <Route path="governance" element={<GovernancePage />} />
       <Route path="avatars" element={admin(<AvatarsPage />)} />
       <Route path="ai" element={admin(<AiPage />)} />
       <Route path="users" element={admin(<UsersPage />)} />
+      <Route path="business-units" element={admin(<BusinessUnitsPage />)} />
+      <Route path="agents" element={admin(<AgentsPage />)} />
     </Route>
 
     {/* Candidate pages and invitation links open in the candidate app. */}

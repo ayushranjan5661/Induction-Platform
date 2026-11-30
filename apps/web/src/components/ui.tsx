@@ -1,5 +1,5 @@
 /** Small shared building blocks for the HR and learner screens. */
-import type { ContentStatus, EnrollmentStatus, Role } from '@induction/shared';
+import type { ContentStatus, Eligibility, EnrollmentStatus, Role } from '@induction/shared';
 import type {
   ButtonHTMLAttributes,
   InputHTMLAttributes,
@@ -162,6 +162,68 @@ export const ROLE_LABEL: Record<Role, string> = {
   LEARNER: 'Candidate',
 };
 
+const ELIGIBILITY_STYLE: Record<Eligibility, string> = {
+  ELIGIBLE: 'bg-emerald-100 text-emerald-800',
+  PENDING: 'bg-amber-100 text-amber-800',
+  INELIGIBLE: 'bg-red-100 text-red-800',
+};
+
+/** Plain-English text for agent reason codes: SP1 eligibility and SP5 evidence integrity. */
+export const REASON_LABEL: Record<string, string> = {
+  NOT_A_CANDIDATE: 'Not a candidate account',
+  ACCOUNT_BLOCKED: 'Account is blocked',
+  MISSING_EMPLOYEE_ID: 'No employee id',
+  NO_PUBLISHED_CONTENT: 'No published modules yet',
+  NO_BUSINESS_UNIT: 'No business unit set (all units shown in default order)',
+  NOT_COMPLETED: 'Induction not finished',
+  NO_EVIDENCE: 'A module has no session evidence (finished before evidence capture, or replayed)',
+  MISSING_STEP_EVIDENCE: 'Some steps have no evidence',
+  UNREGISTERED_MANIFEST: 'Evidence points to content that is not in the version registry',
+  CHECKPOINT_TAMPERED: 'A checkpoint shows more attempts than allowed',
+  ACK_MISSING: 'An acknowledgment step has no acknowledgment record',
+};
+
+/** A rounded status pill; `tone` holds the background and text colour classes. */
+export function Pill({
+  tone,
+  title,
+  children,
+}: {
+  tone: string;
+  title?: string;
+  children: string;
+}): ReactElement {
+  return (
+    <span
+      title={title}
+      className={cx(
+        'inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium',
+        tone,
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+export function EligibilityBadge({
+  eligibility,
+  reasons = [],
+}: {
+  eligibility: Eligibility | null;
+  reasons?: string[];
+}): ReactElement {
+  if (!eligibility) return <span className="text-xs text-slate-400">Not evaluated</span>;
+  return (
+    <Pill
+      tone={ELIGIBILITY_STYLE[eligibility]}
+      title={reasons.map((r) => REASON_LABEL[r] ?? r).join('\n') || undefined}
+    >
+      {pretty(eligibility)}
+    </Pill>
+  );
+}
+
 export function StatusBadge({
   status,
 }: {
@@ -247,6 +309,22 @@ export function Table({ head, children }: { head: string[]; children: ReactNode 
       </table>
     </div>
   );
+}
+
+/** Date and time, e.g. "05 Nov, 14:32"; `seconds` and `year` add those parts. */
+export function formatDateTime(
+  iso: string | null,
+  options: { seconds?: boolean; year?: boolean } = {},
+): string {
+  if (!iso) return '–';
+  return new Date(iso).toLocaleString(undefined, {
+    day: '2-digit',
+    month: 'short',
+    ...(options.year ? { year: 'numeric' } : {}),
+    hour: '2-digit',
+    minute: '2-digit',
+    ...(options.seconds ? { second: '2-digit' } : {}),
+  });
 }
 
 export const formatDate = (iso: string | null): string =>

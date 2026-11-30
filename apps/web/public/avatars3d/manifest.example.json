@@ -1,0 +1,25 @@
+{
+  "models": {
+    "female": "female.glb",
+    "male": "male.glb"
+  },
+  "clips": {
+    "idle": "anim/Happy Idle.glb",
+    "breathe": "anim/Breathing Idle.glb",
+    "walkForward": "anim/Walking.glb",
+    "walkBackward": "anim/Walking Backward.glb",
+    "walkLeft": "anim/Left Strafe Walking.glb",
+    "walkRight": "anim/Right Strafe Walking.glb",
+    "runForward": "anim/Running.glb",
+    "turnLeft": "anim/Left Turn.glb",
+    "turnRight": "anim/Right Turn.glb",
+    "turnAround": "anim/Standing Turn 180.glb",
+    "talk": "anim/Talking.glb",
+    "greet": "anim/Standing Greeting.glb",
+    "wave": "anim/Waving.glb",
+    "sitDown": "anim/Stand To Sit.glb",
+    "sitIdle": "anim/Sitting Idle.glb",
+    "standUp": "anim/Sit To Stand.glb",
+    "nod": "anim/Head Nod Yes.glb"
+  }
+}

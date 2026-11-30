@@ -30,7 +30,7 @@ import {
 import { CredentialsModal } from '../components/Credentials';
 import { api, errorMessage } from '../lib/api';
 import { useMe } from '../lib/auth';
-import { WorkflowButtons, useBusinessUnits, useRefreshContent } from './shared';
+import { WorkflowButtons, useAvatars, useBusinessUnits, useRefreshContent } from './shared';
 
 /* ------------------------------------------------------------------ */
 /* Business units                                                      */
@@ -38,6 +38,7 @@ import { WorkflowButtons, useBusinessUnits, useRefreshContent } from './shared';
 
 export function BusinessUnitsPage(): ReactElement {
   const units = useBusinessUnits();
+  const avatars = useAvatars();
   const refresh = useRefreshContent();
   const [editing, setEditing] = useState<BusinessUnitDto | 'new' | null>(null);
   const [error, setError] = useState('');
@@ -60,7 +61,7 @@ export function BusinessUnitsPage(): ReactElement {
     <>
       <PageHeader
         title="Business units"
-        subtitle="A learner's own business unit is presented first in the Business Units module."
+        subtitle="A learner's own business unit is presented first in the Business Units module. A unit's representative presents its topics."
         actions={
           <Button variant="primary" onClick={() => setEditing('new')}>
             + New business unit
@@ -70,11 +71,16 @@ export function BusinessUnitsPage(): ReactElement {
       <div className="mb-3">
         <ErrorNote>{error}</ErrorNote>
       </div>
-      <Table head={['Name', 'Description', '']}>
+      <Table head={['Name', 'Description', 'Representative', '']}>
         {units.data.map((unit) => (
           <tr key={unit.id}>
             <td className="font-medium text-slate-900">{unit.name}</td>
             <td className="max-w-xl text-slate-600">{unit.description}</td>
+            <td className="text-slate-600">
+              {avatars.data?.find((a) => a.id === unit.representativeAvatarId)?.name ?? (
+                <span className="text-slate-400">Module presenter</span>
+              )}
+            </td>
             <td className="whitespace-nowrap text-right">
               <Button small onClick={() => setEditing(unit)}>
                 Edit
@@ -109,9 +115,11 @@ function UnitForm({
   onClose: () => void;
   onSaved: () => Promise<void>;
 }): ReactElement {
+  const avatars = useAvatars();
   const [form, setForm] = useState({
     name: unit?.name ?? '',
     description: unit?.description ?? '',
+    representativeAvatarId: unit?.representativeAvatarId ?? null,
   });
   const [error, setError] = useState('');
   const save = async () => {
@@ -140,6 +148,19 @@ function UnitForm({
             maxLength={500}
             onChange={(e) => setForm({ ...form, description: e.target.value })}
           />
+        </Field>
+        <Field label="Representative presenter">
+          <Select
+            value={form.representativeAvatarId ?? ''}
+            onChange={(e) => setForm({ ...form, representativeAvatarId: e.target.value || null })}
+          >
+            <option value="">The module's presenter</option>
+            {avatars.data?.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name} ({a.title})
+              </option>
+            ))}
+          </Select>
         </Field>
         <ErrorNote>{error}</ErrorNote>
         <div className="flex justify-end gap-2">

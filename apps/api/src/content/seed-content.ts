@@ -82,6 +82,7 @@ export const AVATARS: AvatarDef[] = [
     title: 'Company Guide',
     appearance: {
       character: '01-maya',
+      realistic: 'female',
       skin: '#C68B5E',
       hair: '#2B1B12',
       hairStyle: 'long',
@@ -169,6 +170,7 @@ export const AVATARS: AvatarDef[] = [
     title: 'Culture Guide',
     appearance: {
       character: '07-amara',
+      realistic: 'female',
       skin: '#E8B48C',
       hair: '#5B2C83',
       hairStyle: 'curly',
@@ -198,6 +200,7 @@ export const AVATARS: AvatarDef[] = [
     title: 'Policies Guide',
     appearance: {
       character: '12-noah',
+      realistic: 'male',
       skin: '#8D5A3B',
       hair: '#16110D',
       hairStyle: 'short',
@@ -226,6 +229,7 @@ export const AVATARS: AvatarDef[] = [
     title: 'Compliance Guide',
     appearance: {
       character: '11-priya',
+      realistic: 'female',
       skin: '#D9A066',
       hair: '#1C1410',
       hairStyle: 'bun',
@@ -255,6 +259,7 @@ export const AVATARS: AvatarDef[] = [
     title: 'Business Units Guide',
     appearance: {
       character: '06-mateo',
+      realistic: 'male',
       skin: '#C98B5E',
       hair: '#1A1412',
       hairStyle: 'sidePart',
@@ -285,6 +290,7 @@ export const AVATARS: AvatarDef[] = [
     title: 'Closing Host',
     appearance: {
       character: '13-yuki',
+      realistic: 'female',
       skin: '#7A4A2E',
       hair: '#0F0A07',
       hairStyle: 'bob',

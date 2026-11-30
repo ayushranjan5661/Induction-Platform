@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { REST_POSE } from '../pose';
 import { clipTime, ease, keyframes, procedural } from './clip';
-import { BODY_CLIPS } from './clips/body';
+import { BODY_CLIPS, WALK_OUT_MS } from './clips/body';
 import { EMOTION_TO_EXPRESSION, EXPRESSIONS } from './clips/expressions';
 import { GESTURE_CLIPS, GESTURE_TO_CLIP } from './clips/gestures';
 import { Mixer } from './mixer';
@@ -114,5 +114,65 @@ describe('clip library', () => {
   it('walks in from off-stage and ends at the centre', () => {
     expect(BODY_CLIPS.walkIn.sample(0)['root.x']).toBeLessThan(-400);
     expect(BODY_CLIPS.walkIn.sample(BODY_CLIPS.walkIn.duration)['root.x']).toBeCloseTo(0);
+  });
+
+  it('walks out like a person: turns first, speeds up, then leaves the stage', () => {
+    const out = BODY_CLIPS.walkOut;
+    expect(out.duration).toBe(WALK_OUT_MS);
+    // Turning toward the exit, not moving yet.
+    const turning = out.sample(300);
+    expect(turning['root.x'] ?? 0).toBe(0);
+    expect(turning['gaze.x']).toBeGreaterThan(0);
+    // Speeds up: the first 300 ms of walking cover less ground than a later 300 ms.
+    const x = (t: number) => out.sample(t)['root.x'] ?? 0;
+    expect(x(720) - x(420)).toBeLessThan(x(2000) - x(1700));
+    expect(x(out.duration)).toBeGreaterThan(450);
+  });
+
+  it('keeps a planted foot still on the floor while walking out', () => {
+    const out = BODY_CLIPS.walkOut;
+    // At walking pace, a foot in stance keeps the same floor position (root.x + leg.x).
+    const floor = (t: number, side: 'L' | 'R') =>
+      (out.sample(t)['root.x'] ?? 0) + (out.sample(t)[`leg${side}.x`] ?? 0);
+    let checked = 0;
+    for (let t = 1200; t < out.duration - 40; t += 20) {
+      for (const side of ['L', 'R'] as const) {
+        const a = out.sample(t)[`leg${side}.lift`] ?? 0;
+        const b = out.sample(t + 20)[`leg${side}.lift`] ?? 0;
+        if (a === 0 && b === 0) {
+          expect(Math.abs(floor(t + 20, side) - floor(t, side))).toBeLessThan(0.5);
+          checked += 1;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(10);
+  });
+});
+
+describe('walk cycle', () => {
+  const cycle = (name: 'walking' | 'running') => {
+    const clip = BODY_CLIPS[name];
+    return Array.from({ length: 40 }, (_, i) => clip.sample((clip.duration * i) / 40));
+  };
+
+  it('swings both legs the same distance forward and back, half a cycle apart', () => {
+    for (const name of ['walking', 'running'] as const) {
+      const frames = cycle(name);
+      const range = (k: 'legL.x' | 'legR.x') => {
+        const xs = frames.map((p) => p[k] ?? 0);
+        return Math.max(...xs) - Math.min(...xs);
+      };
+      expect(range('legL.x')).toBeCloseTo(range('legR.x'), 5);
+      // Opposite legs: when one is lifted (swinging) the other is planted.
+      for (const p of frames)
+        expect(Math.min(p['legL.lift'] ?? 0, p['legR.lift'] ?? 0)).toBeLessThan(1e-6);
+    }
+  });
+
+  it('keeps the toe lift small (1 = 18 degrees in the renderer), never a flipped shoe', () => {
+    for (const p of cycle('walking')) {
+      expect(Math.abs(p['legL.toe'] ?? 0)).toBeLessThanOrEqual(1);
+      expect(Math.abs(p['legR.toe'] ?? 0)).toBeLessThanOrEqual(1);
+    }
   });
 });

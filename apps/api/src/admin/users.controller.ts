@@ -20,6 +20,7 @@ import {
   type UserUpsertInput,
 } from '@induction/shared';
 import type { Prisma, User } from '@prisma/client';
+import { OnboardingAgent } from '../agents/onboarding.agent';
 import { SecretBox } from '../auth/secret-box';
 import { SuperAdminService } from '../auth/super-admin.service';
 import { z } from 'zod';
@@ -50,6 +51,7 @@ export class UsersController {
     private readonly credentials: CredentialsService,
     private readonly superAdmin: SuperAdminService,
     private readonly box: SecretBox,
+    private readonly onboarding: OnboardingAgent,
   ) {}
 
   /** Admins have full access, except that only the super admin may change the super admin account. */
@@ -108,7 +110,7 @@ export class UsersController {
     await this.assertEmployeeIdFree(body.employeeId);
     // Every new account gets a system-set default password; candidates also get an invite link.
     // One transaction, so a failure leaves no account without sign-in details.
-    return this.credentials.issue(
+    const issued = await this.credentials.issue(
       actor,
       async (tx) => {
         const user = await tx.user.create({
@@ -131,6 +133,10 @@ export class UsersController {
       { password: true, invite: body.role === 'LEARNER' },
       'user.issue-credentials',
     );
+    // SP1: candidates get a learner context, as when HR creates them.
+    if (body.role === 'LEARNER')
+      await this.onboarding.initiate(issued.userId, 'enrollment.created');
+    return issued;
   }
 
   private async assertEmployeeIdFree(employeeId: string | null, exceptId?: string): Promise<void> {
@@ -176,7 +182,7 @@ export class UsersController {
     @Param('id') id: string,
     @Body(new ZodPipe(ActiveSchema)) body: z.infer<typeof ActiveSchema>,
   ): Promise<{ ok: true }> {
-    await this.editable(actor, id);
+    const target = await this.editable(actor, id);
     if (id === actor.id && !body.isActive)
       throw new ConflictException('You cannot deactivate your own account');
     await this.prisma.$transaction([
@@ -191,6 +197,9 @@ export class UsersController {
         },
       }),
     ]);
+    if (target.role === 'LEARNER') {
+      await this.onboarding.initiate(id, 'enrollment.status-changed');
+    }
     return { ok: true };
   }
 
@@ -251,6 +260,9 @@ export class UsersController {
         },
       });
     });
+    if (body.role === 'LEARNER' || existing.role === 'LEARNER') {
+      await this.onboarding.initiate(id, 'enrollment.updated');
+    }
     return { ok: true };
   }
 
@@ -336,10 +348,15 @@ export class UsersController {
 
     // All rows or none, with the audit entry, so a failure part-way leaves nothing half-imported.
     result.created = toCreate.length;
+    const createdIds: string[] = [];
     await this.prisma.$transaction(
       async (tx) => {
         for (const data of toCreate) {
-          await tx.user.create({ data: { ...this.data(data), enrollment: { create: {} } } });
+          const user = await tx.user.create({
+            data: { ...this.data(data), enrollment: { create: {} } },
+            select: { id: true },
+          });
+          createdIds.push(user.id);
         }
         await tx.auditLog.create({
           data: {
@@ -353,6 +370,8 @@ export class UsersController {
       },
       { timeout: 60_000 },
     );
+    // SP1: build each imported candidate's learner context (never throws).
+    for (const userId of createdIds) await this.onboarding.initiate(userId, 'enrollment.created');
     return result;
   }
 }

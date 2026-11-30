@@ -4,31 +4,34 @@ The build spec is in [docs/SPEC.md](docs/SPEC.md). Read it, including the change
 
 ## Current state
 
-- All milestones are built: auth and roles, content management with review workflow, player, quiz engine, acknowledgments, completion and feedback, AI assistant, HR dashboard.
+- All milestones are built: auth and roles, content management with review workflow, player, quiz engine, acknowledgments, completion and feedback, AI assistant, HR dashboard, and the blueprint agents (orchestrator, SP1-SP5) with multi-presenter conversations, governance, version registry, session evidence and certificates.
 - Three staff panels: **Admin** (`/admin`: presenters, content and follow-up questions, review, HR and staff accounts, plus all reporting), **HR** (`/hr`: candidate invitations and performance reporting only), **Legal** (`/admin/review`).
 - No Docker, no SSO, no Azure Speech or Azure avatar video. Presenters are original 2D cartoon characters drawn in SVG and animated in the browser by the engine in `apps/web/src/character` (skeletal rig with IK, separate fingers, clothing parts, keyframe and procedural clips, expressions, viseme lip-sync); speech uses the browser's built-in voices. Admins can have the AI choose each segment's emotion and gesture ("Direct with AI").
+- A presenter can be a **3D cartoon** (`appearance.toon3d`, spec v1.9): its character built in 3D and animated with a human walk (planted feet, leg IK, heel-to-toe roll, opposite arm swing), gestures, talking beats and lip-sync by the engine in `apps/web/src/toon3d`; no asset files; dev lab at `/dev/toon3d`. It is the default for every presenter (`toon3d: false` keeps the 2D drawing).
+- A presenter can also be a **realistic 3D person** (`appearance.realistic`, spec v1.8): Three.js engine in `apps/web/src/character3d`, assets in `apps/web/public/avatars3d` (not shipped; see the README there), dev lab at `/dev/avatar3d`. Without WebGL or the model files, and in thumbnails, the presenter's 2D character is shown.
 
 ## Commands (run from the repo root)
 
-| Command | What it does |
-|---|---|
-| `npm run dev` | Builds the shared package, then starts API (`:3000`), staff web app (`:5173`) and candidate web app (`:5174`) in watch mode |
-| `npm run build` | Production build of shared, API and web |
-| `npm run typecheck` | Type-checks shared, API and web |
-| `npm run lint` / `npm run format` | ESLint / Prettier |
-| `npm test` | Unit tests in every workspace (Vitest) |
-| `npm run db:migrate` | Applies Prisma migrations (creates one after a schema change) |
-| `npm run db:seed` | Wipes and re-seeds content and synthetic users |
-| `npm run db:reset` | Drops the database, re-applies migrations (destructive) |
+| Command                           | What it does                                                                                                                |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`                     | Builds the shared package, then starts API (`:3000`), staff web app (`:5173`) and candidate web app (`:5174`) in watch mode |
+| `npm run build`                   | Production build of shared, API and web                                                                                     |
+| `npm run typecheck`               | Type-checks shared, API and web                                                                                             |
+| `npm run lint` / `npm run format` | ESLint / Prettier                                                                                                           |
+| `npm test`                        | Unit tests in every workspace (Vitest)                                                                                      |
+| `npm run db:migrate`              | Applies Prisma migrations (creates one after a schema change)                                                               |
+| `npm run db:seed`                 | Wipes and re-seeds content and synthetic users                                                                              |
+| `npm run db:reset`                | Drops the database, re-applies migrations (destructive)                                                                     |
 
 Staff sign in at `http://localhost:5173/login`. Candidates use a separate web app, `http://localhost:5174` (same code, built with `vite --mode candidate`, see `apps/web/src/lib/portal.ts`): sign-in at `/candidate`, and HR's invitation links (`http://localhost:5174/invite/:token`) land on a candidate welcome page with a "Start my induction" button. In development the login page lists demo accounts that sign in with one click: `admin@example.com` (Admin), `hr.admin@example.com` (HR), `legal.reviewer@example.com` (Legal) and three sample candidates. Everyone else signs in with email and password, or a candidate opens their invitation link.
 
 ## Where things are
 
 - `apps/api/src`: `auth` (JWT cookie, guards, passwords, invite links), `hr` (candidate invitations), `learner` (induction, progress, quiz, acknowledgments), `admin` (content, review workflow, users, CSV import, AI assistant), `dashboard`.
-- `apps/web/src`: `hr` (candidates screen), `avatar` (the SVG presenter and its poses), `speech` (narrator, sound effects, presenter hook), `pages` (login, welcome, player, completion), `admin` (HR and Legal screens).
+- `apps/web/src`: `hr` (candidates screen), `avatar` (the presenter: SVG, or the 3D one from `character3d`), `speech` (narrator, sound effects, presenter hook), `pages` (login, welcome, player, completion), `admin` (HR and Legal screens).
 - `packages/shared/src`: `base.ts` (enums, script segments) and `contracts.ts` (request schemas and response types).
-- `assets`: `content/` (source notes for the induction) and `characters/` (source renders of the 20 presenter characters). `.claude/skills/toon-avatars`: the skill that makes new characters.
+- `assets`: `content/` (source notes for the induction) and `characters/` (source renders of the 20 presenter characters).
+- `.claude/skills`: `toon-avatars` (makes new 2D characters), `avatar-3d-dev` (standalone three.js toon avatars with procedural walking and gait snapshot checks), `testing` (quality gate `check.mjs` and live API `smoke.mjs`).
 
 ## Things to know
 
@@ -46,7 +49,10 @@ Staff sign in at `http://localhost:5173/login`. Candidates use a separate web ap
 - **Dev sign-in:** `POST /auth/dev-login` (the demo buttons) exists only when `NODE_ENV` is not production and `AUTH_PROVIDER=dev`.
 - **Quiz integrity:** answers are checked on the server; the correct option is never sent before a question is settled.
 - **Audit log (`apps/api/src/audit`, page `admin/AuditPage.tsx` at `/admin/audit` and `/hr/audit`):** follows Super Admin > Admin > HR. The Super Admin (or every Admin when `SUPER_ADMIN_EMAIL` is unset) sees everything; an Admin sees their own entries plus HR, Legal and candidates; HR sees their own plus candidates; Legal and candidates have none. A database trigger copies the actor's role, name and email onto each entry at insert (`actorRole`, `actorName`, `actorEmail`), so entries keep their place after the account changes or is deleted. Sign-in, failed sign-in (known active accounts only) and sign-out are audited in `auth.controller.ts`. A new audited action needs a category in `audit.logic.ts` (`categoryOf`/`categoryWhere`) and a sentence in `summarize`. Never put passwords, tokens or links in `details`.
+- **Agents (blueprint, spec v1.7, `apps/api/src/agents`):** a rule-based orchestrator and subprocess agents SP1-SP5, all built. Run every agent through `Orchestrator.run`: it checks the kill switches (`AgentControl`; the `orchestrator` switch stops all) and the per-minute rate breaker, never throws, and writes one STS telemetry row (`AgentRun`); `unwrap` turns a result back into a value or an HTTP error. Telemetry `details` pass through `safeDetails` (codes, counts and ids only; never names, emails, passwords or links). Pure rules live in `*.logic.ts` (tested), agents in `*.agent.ts`. SP1 (`onboarding`) upserts `LearnerContext` on invite and block/unblock. SP2 (`experience`, `validation.logic.ts`) drafts multi-presenter conversations with the AI (injection guard, speaker policy), validates modules and holds drafts for human approval; module submit is refused while validation has blocking issues. SP3 (`governance`) classifies risk on approve, needs an independent verifier for HIGH risk before publish, and writes `ModuleVersion` (append-only by DB trigger; no FK to Module) with a manifest hash; published content without an entry is registered as baseline at startup and after Reset to default. SP4 (`session`) refuses a module whose stored content no longer matches its registered manifest (any content change must go through submit/approve/publish, or learners get 403) and writes `SessionEvidence` per finished step. SP5 (`finalize`) writes `Completion` (integrity, handover status, certificate only when VALID). A business unit's `representativeAvatarId` presents its `bu-<slug>` topics. Admin page `/admin/agents` (tabs per agent), Legal `/admin/governance`. Agent ids and HITL tiers are in `AGENT_INFO` (`packages/shared/src/contracts.ts`); audited actions start with `agent.` (category `AGENTS`).
 - **Review workflow:** any edit to a module, its steps or a question returns it to draft. An admin submits, approves and publishes; modules marked as policy or compliance need a Legal reviewer to approve.
+- **Realistic 3D presenter (`apps/web/src/character3d`):** pure rules in `locomotion.logic.ts` and `posture.logic.ts` (tested); clips come only from `public/avatars3d/manifest.json` or the model's own clips matched by `CLIP_ALIASES` (`config.ts`), so never assume a clip exists. Mixamo clips are all named "mixamo.com": list them by file. Root motion is stripped from clips and applied by the movement controller. Models must be fictional people. `.glb` files there are git-ignored.
+- **3D cartoon presenter (`apps/web/src/toon3d`):** pure rules in `gait.logic.ts` and `poses.logic.ts` (tested); `looks.ts` maps each of the 20 characters to a 3D look (add one when adding a character); `build.ts` builds the figure; `ToonPresenter.ts` runs walk, gestures, face and lip-sync; `ToonAvatar.tsx` is the React wrapper. A new gesture needs a pose in `GESTURES_3D`. Preference: realistic model if its files exist, else 3D cartoon, else 2D.
 - **Player testing:** in dev only, `/induction?speed=20` plays silently at 20x so a full run-through takes about a minute.
 - **Induction content:** written in `apps/api/src/content/seed-content.ts` from the notes in `assets/content/`; the seed and the Content page's "Reset to default" button both build it through `default-content.ts`. Users are synthetic (`@example.com`); never seed real employee data.
 - **Windows:** long multi-file shell heredocs have failed to parse here. Write files with the file tools instead.

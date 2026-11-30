@@ -17,10 +17,13 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Avatar } from '../avatar/Avatar';
+import { WALK_OUT_MS } from '../character/anim/clips/body';
 import { api, errorMessage } from '../lib/api';
+import { splitBySpeaker } from '../speech/conversation';
 import { narrator } from '../speech/narrator';
 import { useSound } from '../speech/settings';
-import { setMusic, sfx } from '../speech/sfx';
+import { sfx } from '../speech/sfx';
+import { ModuleList } from '../components/ModuleList';
 import { usePresenter, type Caption } from '../speech/usePresenter';
 
 const REDUCED_MOTION =
@@ -48,6 +51,7 @@ export function PlayerPage(): ReactElement {
   const queryClient = useQueryClient();
   const [params] = useSearchParams();
   const replayModuleId = params.get('module');
+  const fromStart = params.get('from') === 'start';
 
   const induction = useQuery({
     queryKey: ['induction'],
@@ -57,6 +61,9 @@ export function PlayerPage(): ReactElement {
 
   const [cursor, setCursor] = useState<Cursor | null>(null);
   const [replay, setReplay] = useState(false);
+  /** Playing from the start: replay finished modules in order, then carry on from the saved place. */
+  const [chain, setChain] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [started, setStarted] = useState(() => !needsFirstClick());
   const [nonce, setNonce] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -66,28 +73,51 @@ export function PlayerPage(): ReactElement {
   const [picked, setPicked] = useState<string | null>(null);
   const [answering, setAnswering] = useState(false);
   const [ackOpen, setAckOpen] = useState(false);
+  /** In a conversation: the presenter speaking now, when it is not the step's own presenter. */
+  const [speaker, setSpeaker] = useState<AvatarDto | null>(null);
   const [error, setError] = useState('');
   const presenter = usePresenter();
-  const { present, gesture, act, stop } = presenter;
+  const { present, gesture, act, clearCues, stop } = presenter;
   const sound = useSound();
 
   /* Where to begin: the saved position, or a finished module being replayed. */
   const initialised = useRef(false);
+  /**
+   * Leaves any replay and goes to the learner's saved place, or off the player when there is
+   * none. Returns false when it navigated away.
+   */
+  const resumeSaved = useCallback(
+    (position: PositionDto | undefined, options?: { replace?: boolean }): boolean => {
+      setReplay(false);
+      setChain(false);
+      if (position?.currentModuleId) {
+        setCursor({ modId: position.currentModuleId, stepId: position.currentStepId });
+        return true;
+      }
+      navigate(position?.status === 'COMPLETED' ? '/complete' : '/welcome', options);
+      return false;
+    },
+    [navigate],
+  );
+
   useEffect(() => {
     // Wait for a fresh copy: a cached one can hold an out-of-date saved step.
     if (!induction.data || !induction.isFetchedAfterMount || initialised.current) return;
     initialised.current = true;
     const { modules, position } = induction.data;
-    const wanted = replayModuleId ? modules.find((m) => m.id === replayModuleId) : undefined;
+    const wanted = fromStart
+      ? modules[0]
+      : replayModuleId
+        ? modules.find((m) => m.id === replayModuleId)
+        : undefined;
     if (wanted?.progress === 'COMPLETED') {
       setReplay(true);
+      setChain(fromStart);
       setCursor({ modId: wanted.id, stepId: null });
-    } else if (position.currentModuleId) {
-      setCursor({ modId: position.currentModuleId, stepId: position.currentStepId });
     } else {
-      navigate(position.status === 'COMPLETED' ? '/complete' : '/welcome', { replace: true });
+      resumeSaved(position, { replace: true });
     }
-  }, [induction.data, induction.isFetchedAfterMount, replayModuleId, navigate]);
+  }, [induction.data, induction.isFetchedAfterMount, replayModuleId, fromStart, resumeSaved]);
 
   const mounted = useRef(true);
   useEffect(() => {
@@ -128,8 +158,9 @@ export function PlayerPage(): ReactElement {
     : mod?.avatar;
 
   // Latest values for callbacks that outlive a render.
-  const latest = useRef({ steps, idx, step, cursor, replay, avatar, mod });
-  latest.current = { steps, idx, step, cursor, replay, avatar, mod };
+  const data = induction.data;
+  const latest = useRef({ steps, idx, step, cursor, replay, chain, avatar, mod, data });
+  latest.current = { steps, idx, step, cursor, replay, chain, avatar, mod, data };
 
   /** Marks the current step done and moves to wherever the server says is next. */
   const completing = useRef<string | null>(null);
@@ -146,8 +177,22 @@ export function PlayerPage(): ReactElement {
       completing.current = now.step.id;
       if (now.replay) {
         const next = now.steps[now.idx + 1];
-        if (next) setCursor({ modId: now.cursor.modId, stepId: next.id });
-        else navigate('/welcome');
+        if (next) {
+          setCursor({ modId: now.cursor.modId, stepId: next.id });
+          return;
+        }
+        // End of a replayed module. Playing from the start goes on to the next finished module,
+        // then back to the saved place; a single replay returns to the overview.
+        const modules = now.data?.modules ?? [];
+        const at = modules.findIndex((m) => m.id === now.cursor?.modId);
+        const following = modules[at + 1];
+        if (!now.chain) {
+          navigate('/welcome');
+        } else if (following?.progress === 'COMPLETED') {
+          setCursor({ modId: following.id, stepId: null });
+        } else {
+          resumeSaved(now.data?.position);
+        }
         return;
       }
       try {
@@ -166,13 +211,16 @@ export function PlayerPage(): ReactElement {
         // Keep the saved position fresh so "Resume" never starts from an old step.
         void queryClient.invalidateQueries({ queryKey: ['induction'] });
         if (!mounted.current) return;
+        // The learner opened a replay from the menu while this was saving: the step is saved,
+        // and the replay keeps the stage ("Back to my place" reads the refreshed position).
+        if (latest.current.replay) return;
         setCursor({ modId: position.currentModuleId, stepId: position.currentStepId });
       } catch (err) {
         completing.current = null;
         setError(errorMessage(err));
       }
     },
-    [navigate, queryClient],
+    [navigate, queryClient, resumeSaved],
   );
 
   /** After an error: ask the server where this learner really is and carry on from there. */
@@ -190,6 +238,22 @@ export function PlayerPage(): ReactElement {
     }
   };
 
+  /** Jumps to the first step of a finished module, or back to the saved place, from the menu. */
+  const goTo = (target: { replayId: string; chain: boolean } | 'saved') => {
+    if (answering) return;
+    setMenuOpen(false);
+    stop();
+    if (target === 'saved') {
+      if (!resumeSaved(induction.data?.position)) return;
+    } else {
+      setReplay(true);
+      setChain(target.chain);
+      setCursor({ modId: target.replayId, stepId: null });
+    }
+    // Restart even when the target is the step already on stage.
+    setNonce((n) => n + 1);
+  };
+
   /* Play the current step. */
   const stepId = step?.id;
   useEffect(() => {
@@ -205,6 +269,11 @@ export function PlayerPage(): ReactElement {
     setFeedback(null);
     setPicked(null);
     setAckOpen(false);
+    setSpeaker(null);
+    // The step's presenter may differ from the last one; it must not replay their last cue.
+    // (The stage swap waits for the exit animation, so this lands before it appears.)
+    clearCues();
+    setCard(null);
     setError('');
 
     void (async () => {
@@ -258,8 +327,26 @@ export function PlayerPage(): ReactElement {
       }
 
       if (current.segments.length > 0) {
-        const finished = await present(current.segments, who);
-        if (!finished || !alive) return;
+        // A conversation: each speaker turn brings that presenter on stage (all 2D characters).
+        // Even a single turn by another presenter must swap, or the wrong face speaks.
+        const turns = splitBySpeaker(current.segments);
+        let onStage = who.id;
+        for (const turn of turns) {
+          const voice = (turn.speakerId && now.data?.avatars[turn.speakerId]) || who;
+          if (voice.id !== onStage) {
+            clearCues();
+            setSpeaker(voice.id === who.id ? null : voice);
+            onStage = voice.id;
+            if (!(await narrator.wait(REDUCED_MOTION ? 150 : 800)) || !alive) return;
+          }
+          const finished = await present(turn.segments, voice);
+          if (!finished || !alive) return;
+        }
+        if (onStage !== who.id) {
+          clearCues();
+          setSpeaker(null);
+          if (!(await narrator.wait(REDUCED_MOTION ? 150 : 700)) || !alive) return;
+        }
       }
 
       if (current.type === 'ACKNOWLEDGMENT' && !current.acknowledged) {
@@ -273,7 +360,7 @@ export function PlayerPage(): ReactElement {
       }
       if (last && !now.replay) {
         act('walkOut');
-        if (!(await narrator.wait(REDUCED_MOTION ? 0 : 2400)) || !alive) return;
+        if (!(await narrator.wait(REDUCED_MOTION ? 0 : WALK_OUT_MS)) || !alive) return;
       }
       await complete();
     })().catch((err: unknown) => {
@@ -284,13 +371,7 @@ export function PlayerPage(): ReactElement {
       alive = false;
       stop();
     };
-  }, [stepId, nonce, started, complete, present, gesture, act, stop]);
-
-  /* Background music follows the sound settings. */
-  useEffect(() => {
-    setMusic(started && sound.music && !sound.muted && sound.volume > 0);
-  }, [started, sound.music, sound.muted, sound.volume]);
-  useEffect(() => () => setMusic(false), []);
+  }, [stepId, nonce, started, complete, present, gesture, act, clearCues, stop]);
 
   const togglePause = useCallback(() => {
     setPaused((was) => {
@@ -384,6 +465,7 @@ export function PlayerPage(): ReactElement {
   }
 
   const theme = avatar.themeColor;
+  const onStage = speaker ?? avatar;
   const view = presenter.view;
   const questionOpen = question !== null;
   const modules = induction.data.modules;
@@ -458,7 +540,7 @@ export function PlayerPage(): ReactElement {
         >
           <AnimatePresence mode="wait">
             <motion.div
-              key={avatar.id}
+              key={onStage.id}
               className="relative flex h-full w-full max-w-3xl flex-col items-center"
               initial={{ opacity: 0, y: 60 }}
               animate={{ opacity: 1, y: 0 }}
@@ -477,7 +559,7 @@ export function PlayerPage(): ReactElement {
                   aria-hidden
                 />
                 <Avatar
-                  avatar={avatar}
+                  avatar={onStage}
                   emotion={view.emotion}
                   gesture={view.gesture}
                   action={view.action}
@@ -493,10 +575,10 @@ export function PlayerPage(): ReactElement {
                   style={{ backgroundColor: theme }}
                   aria-hidden
                 >
-                  {avatar.name.charAt(0)}
+                  {onStage.name.charAt(0)}
                 </span>
-                <span className="font-semibold text-white">{avatar.name}</span>
-                <span className="text-slate-400">{avatar.title}</span>
+                <span className="font-semibold text-white">{onStage.name}</span>
+                <span className="text-slate-400">{onStage.title}</span>
               </div>
             </motion.div>
           </AnimatePresence>
@@ -569,6 +651,16 @@ export function PlayerPage(): ReactElement {
               </ControlButton>
             </>
           )}
+          <button
+            type="button"
+            onClick={() => setMenuOpen((open) => !open)}
+            aria-expanded={menuOpen}
+            aria-haspopup="dialog"
+            className="flex h-9 items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 text-sm font-medium text-slate-200 hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan-light"
+          >
+            <Icon name="list" />
+            Modules
+          </button>
         </div>
         <div className="flex items-center gap-2">
           <div className="flex h-9 items-center gap-2 rounded-lg border border-white/10 bg-white/5 pl-1 pr-3">
@@ -596,12 +688,53 @@ export function PlayerPage(): ReactElement {
             <Icon name="cc" />
             Captions
           </ToggleChip>
-          <ToggleChip on={sound.music} onClick={() => sound.set({ music: !sound.music })}>
-            <Icon name="music" />
-            Music
-          </ToggleChip>
         </div>
       </footer>
+
+      {/* Modules menu: replay a finished module, play from the start, or go back to the saved place. */}
+      <AnimatePresence>
+        {menuOpen && (
+          <motion.div
+            className="absolute inset-0 z-30 flex items-end justify-start bg-slate-950/50 p-4 pb-20 sm:p-6 sm:pb-20"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setMenuOpen(false)}
+          >
+            <motion.div
+              role="dialog"
+              aria-label="Modules"
+              className="max-h-[70vh] w-full max-w-md overflow-y-auto rounded-2xl border border-white/10 bg-ink-950/95 p-4 shadow-2xl"
+              initial={{ y: 16 }}
+              animate={{ y: 0 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="text-base font-semibold text-white">Modules</h2>
+                <button
+                  type="button"
+                  onClick={() => setMenuOpen(false)}
+                  aria-label="Close"
+                  className="rounded-md px-2 py-1 text-slate-300 hover:bg-white/10 hover:text-white"
+                >
+                  ✕
+                </button>
+              </div>
+              <ModuleList
+                modules={modules}
+                position={induction.data.position}
+                playingId={mod.id}
+                onReplay={(id) => goTo({ replayId: id, chain: false })}
+                onContinue={() => goTo('saved')}
+                onPlayFromStart={() => {
+                  const first = modules[0];
+                  if (first) goTo({ replayId: first.id, chain: true });
+                }}
+              />
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Module title card */}
       <AnimatePresence>
@@ -720,7 +853,7 @@ function Captions({ caption }: { caption: Caption }): ReactElement {
   );
 }
 
-type IconName = 'play' | 'pause' | 'replay' | 'prev' | 'next' | 'volume' | 'muted' | 'cc' | 'music';
+type IconName = 'play' | 'pause' | 'replay' | 'prev' | 'next' | 'volume' | 'muted' | 'cc' | 'list';
 
 /** Small line icons so every control matches (emoji render differently on each OS). */
 function Icon({ name }: { name: IconName }): ReactElement {
@@ -769,11 +902,12 @@ function Icon({ name }: { name: IconName }): ReactElement {
         <path d="M10.5 10.2a2.2 2.2 0 1 0 0 3.6M17 10.2a2.2 2.2 0 1 0 0 3.6" />
       </>
     ),
-    music: (
+    list: (
       <>
-        <path d="M9 18V6l10-2v12" />
-        <circle cx="6.5" cy="18" r="2.5" fill="currentColor" />
-        <circle cx="16.5" cy="16" r="2.5" fill="currentColor" />
+        <path d="M9 6.5h11M9 12h11M9 17.5h11" />
+        <circle cx="4.5" cy="6.5" r="1.2" fill="currentColor" />
+        <circle cx="4.5" cy="12" r="1.2" fill="currentColor" />
+        <circle cx="4.5" cy="17.5" r="1.2" fill="currentColor" />
       </>
     ),
   };

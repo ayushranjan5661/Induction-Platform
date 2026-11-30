@@ -7,3 +7,9 @@ dist-candidate/
 storage/
 *.log
 *.tsbuildinfo
+
+# Realistic 3D presenter assets (large binaries; see apps/web/public/avatars3d/README.md)
+apps/web/public/avatars3d/**/*.glb
+apps/web/public/avatars3d/**/*.gltf
+apps/web/public/avatars3d/**/*.bin
+apps/web/public/avatars3d/_test/

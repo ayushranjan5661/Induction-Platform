@@ -18,6 +18,7 @@ import {
 } from '@induction/shared';
 import { z } from 'zod';
 import { CredentialsService } from '../admin/credentials.service';
+import { OnboardingAgent } from '../agents/onboarding.agent';
 import { deleteUser } from '../admin/delete-user';
 import { CurrentUser, Roles, type AuthUser } from '../auth/auth.types';
 import { ZodPipe } from '../common/zod.pipe';
@@ -45,6 +46,7 @@ export class CandidatesController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly credentials: CredentialsService,
+    private readonly onboarding: OnboardingAgent,
   ) {}
 
   @Get()
@@ -56,6 +58,7 @@ export class CandidatesController {
           enrollment: true,
           moduleProgress: { where: { status: 'COMPLETED', module: { status: 'PUBLISHED' } } },
           attempts: { where: { attemptNo: 1 } },
+          learnerContext: { select: { eligibility: true, reasons: true } },
         },
         orderBy: { createdAt: 'desc' },
       }),
@@ -79,6 +82,8 @@ export class CandidatesController {
         inviteActive: u.inviteTokenHash !== null && (u.inviteExpiresAt?.getTime() ?? 0) > now,
         inviteExpiresAt: u.inviteExpiresAt?.toISOString() ?? null,
         createdAt: u.createdAt.toISOString(),
+        eligibility: u.learnerContext?.eligibility ?? null,
+        eligibilityReasons: u.learnerContext?.reasons ?? [],
       };
     });
   }
@@ -97,7 +102,7 @@ export class CandidatesController {
     }
     const guessed = nameFromEmail(body.email);
     // Created together with the password and link, so a failure leaves no half-made candidate.
-    return this.credentials.issue(
+    const issued = await this.credentials.issue(
       actor,
       async (tx) =>
         (
@@ -118,6 +123,10 @@ export class CandidatesController {
       { password: true, invite: true },
       'candidate.create',
     );
+    // The invitation is the enrollment event: SP1 builds the learner context. Its outcome is
+    // recorded in telemetry; a blocked or failed run never undoes the invitation.
+    await this.onboarding.initiate(issued.userId, 'enrollment.created');
+    return issued;
   }
 
   private async candidate(id: string) {
@@ -198,6 +207,8 @@ export class CandidatesController {
         },
       }),
     ]);
+    // Blocking or unblocking changes eligibility.
+    await this.onboarding.initiate(id, 'enrollment.status-changed');
     return { ok: true };
   }
 }

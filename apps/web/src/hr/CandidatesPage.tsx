@@ -12,6 +12,7 @@ import {
   Input,
   Loading,
   PageHeader,
+  EligibilityBadge,
   StatusBadge,
   Table,
   formatDate,
@@ -224,6 +225,7 @@ export function CandidatesPage(): ReactElement {
             'Candidate',
             'Employee id',
             'Status',
+            'Eligibility',
             'Sessions attended',
             'Right',
             'Wrong',
@@ -250,6 +252,9 @@ export function CandidatesPage(): ReactElement {
                 ) : (
                   <span className="text-xs text-red-700">Blocked</span>
                 )}
+              </td>
+              <td>
+                <EligibilityBadge eligibility={c.eligibility} reasons={c.eligibilityReasons} />
               </td>
               <td className="whitespace-nowrap">
                 {c.modulesCompleted} of {c.totalModules}
@@ -312,7 +317,7 @@ export function CandidatesPage(): ReactElement {
           ))}
           {rows.length === 0 && (
             <tr>
-              <td colSpan={8} className="py-8 text-center text-slate-500">
+              <td colSpan={9} className="py-8 text-center text-slate-500">
                 No candidates found.
               </td>
             </tr>

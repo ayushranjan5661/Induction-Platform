@@ -48,6 +48,7 @@ const SIGN_IN_ACTIONS = ['user.change-password'];
 
 export function categoryOf(action: string): AuditCategory {
   if (action.startsWith('auth.') || SIGN_IN_ACTIONS.includes(action)) return 'SIGN_IN';
+  if (action.startsWith('agent.')) return 'AGENTS';
   if (AI_ACTIONS.includes(action)) return 'AI';
   if (REVIEW_SUFFIXES.some((s) => action.endsWith(s))) return 'REVIEW';
   if (action.startsWith('candidate.')) return 'CANDIDATES';
@@ -67,6 +68,8 @@ export function categoryWhere(category: AuditCategory): Prisma.AuditLogWhereInpu
       };
     case 'AI':
       return { action: { in: AI_ACTIONS } };
+    case 'AGENTS':
+      return { action: { startsWith: 'agent.' } };
     case 'REVIEW':
       return { OR: review };
     case 'CANDIDATES':
@@ -158,6 +161,22 @@ export function summarize(
       return `${active ? 'Unblocked' : 'Blocked'} ${who}`;
     case 'content.resetToDefault':
       return 'Reset all induction content to the default';
+    case 'agent.control':
+      return `${details.enabled === false ? 'Switched off' : 'Updated the controls of'} the agent ${quote(target, 'an agent')}`;
+    case 'agent.onboarding-run':
+      return `Re-ran onboarding (SP1) for ${who}`;
+    case 'agent.onboarding-run-all':
+      return 'Re-ran onboarding (SP1) for every candidate';
+    case 'agent.experience-draft':
+      return `Drafted an AI conversation (SP2) for ${quote(target, 'a module')}`;
+    case 'agent.experience-approve':
+      return `Approved an AI conversation (SP2) into ${quote(target, 'a module')}`;
+    case 'agent.experience-reject':
+      return `Rejected an AI conversation (SP2) for ${quote(target, 'a module')}`;
+    case 'agent.governance-verify':
+      return `Independently verified ${quote(target, 'a module')} (SP3)`;
+    case 'agent.finalize-run':
+      return `Re-ran finalize and handover (SP5) for ${who}`;
     case 'question.ai-draft':
       return `Drafted a question with AI in ${quote(target, 'a module')}`;
   }

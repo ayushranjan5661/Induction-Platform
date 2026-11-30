@@ -5,7 +5,6 @@ interface SoundSettings {
   volume: number;
   muted: boolean;
   captions: boolean;
-  music: boolean;
   set: (patch: Partial<Omit<SoundSettings, 'set'>>) => void;
 }
 
@@ -16,7 +15,6 @@ export const useSound = create<SoundSettings>()(
       volume: 0.9,
       muted: false,
       captions: true,
-      music: false,
       set: (patch) => set(patch),
     }),
     { name: 'induction-sound' },

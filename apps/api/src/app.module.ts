@@ -6,6 +6,13 @@ import { ContentController } from './admin/content.controller';
 import { ContentService } from './admin/content.service';
 import { CredentialsService } from './admin/credentials.service';
 import { UsersController } from './admin/users.controller';
+import { AgentsController } from './agents/agents.controller';
+import { ExperienceAgent } from './agents/experience.agent';
+import { FinalizeAgent } from './agents/finalize.agent';
+import { GovernanceAgent } from './agents/governance.agent';
+import { OnboardingAgent } from './agents/onboarding.agent';
+import { SessionAgent } from './agents/session.agent';
+import { Orchestrator } from './agents/orchestrator.service';
 import { AuditController } from './audit/audit.controller';
 import { AuthController } from './auth/auth.controller';
 import { RolesGuard, SessionGuard } from './auth/auth.guards';
@@ -40,6 +47,7 @@ import { PrismaModule } from './prisma/prisma.module';
     DashboardController,
     CandidatesController,
     AuditController,
+    AgentsController,
   ],
   providers: [
     AuthService,
@@ -49,6 +57,12 @@ import { PrismaModule } from './prisma/prisma.module';
     ContentService,
     CredentialsService,
     AiService,
+    Orchestrator,
+    OnboardingAgent,
+    ExperienceAgent,
+    GovernanceAgent,
+    SessionAgent,
+    FinalizeAgent,
     // Order matters: the session is checked first, then the role.
     { provide: APP_GUARD, useClass: SessionGuard },
     { provide: APP_GUARD, useClass: RolesGuard },

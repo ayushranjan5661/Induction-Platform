@@ -9,13 +9,24 @@
  * which does the animation; `Character` draws each pose.
  */
 import type { AvatarDto, Emotion, Gesture } from '@induction/shared';
-import { useEffect, useMemo, useRef, type ReactElement } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { EMOTION_TO_EXPRESSION } from '../character/anim/clips/expressions';
 import { GESTURE_TO_CLIP } from '../character/anim/clips/gestures';
 import { CharacterController, type ClipName } from '../character/controller';
 import { Character } from '../character/render/Character';
 import { SpriteCharacter } from '../character/sprites/SpriteCharacter';
 import { useCharacter } from '../character/useCharacter';
+import { lookFor } from '../toon3d/looks';
+import { useCue } from './useCue';
+
+/** The realistic 3D presenter (Three.js) is downloaded only when one is shown. */
+const HumanAvatar = lazy(() =>
+  import('../character3d/HumanAvatar').then((m) => ({ default: m.HumanAvatar })),
+);
+/** The 3D cartoon presenter (Three.js, built in code) is downloaded only when one is shown. */
+const ToonAvatar = lazy(() =>
+  import('../toon3d/ToonAvatar').then((m) => ({ default: m.ToonAvatar })),
+);
 
 export interface GestureCue {
   name: Gesture;
@@ -53,6 +64,8 @@ interface AvatarProps {
   still?: boolean;
   /** Crop to the head and shoulders (small round thumbnails). */
   portrait?: boolean;
+  /** Keep the 2D drawing even for a 3D presenter (grids of cards). */
+  flat?: boolean;
   className?: string;
 }
 
@@ -77,35 +90,51 @@ export function Avatar({
   word = null,
   still = false,
   portrait = false,
+  flat = false,
   className,
 }: AvatarProps): ReactElement {
-  const { controller, pose } = useCharacter({ energy: avatar.energy, still });
+  // While the 3D presenter is on screen the 2D drawing is hidden: pause its animation loop.
+  // Thumbnails stay 2D (one WebGL context each would be too many).
+  const realistic = !still && !portrait && !flat ? avatar.appearance.realistic : undefined;
+  // The 3D cartoon is shown on its own, or in place of a realistic model whose files are missing.
+  // On for every presenter unless an admin chose the 2D drawing (`toon3d: false`).
+  const toon = !still && !portrait && !flat && avatar.appearance.toon3d !== false;
+  const appearanceKey = JSON.stringify(avatar.appearance);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- rebuilt only when the look changes
+  const look = useMemo(() => (toon ? lookFor(avatar.appearance) : null), [toon, appearanceKey]);
+  const [realisticFallback, setRealisticFallback] = useState(true);
+  const [toonFailed, setToonFailed] = useState(false);
+  const drawingShown = realistic
+    ? realisticFallback && (!look || toonFailed)
+    : look
+      ? toonFailed
+      : true;
+  const { controller, pose } = useCharacter({
+    energy: avatar.energy,
+    still: still || !drawingShown,
+  });
   const frozen = useMemo(() => (still ? stillPose(emotion) : null), [still, emotion]);
 
   useEffect(() => {
     controller.setExpression(EMOTION_TO_EXPRESSION[emotion]);
   }, [controller, emotion]);
 
-  const lastGesture = useRef<number | null>(null);
   const lastGestureAt = useRef(-Infinity);
-  useEffect(() => {
-    if (!gesture || gesture.nonce === lastGesture.current) return;
-    lastGesture.current = gesture.nonce;
+  useCue(gesture, (gesture) => {
     if (gesture.name === 'NONE') return;
     // Rest the hands between gestures: skip one cued too soon after the last.
     const now = performance.now();
     if (now - lastGestureAt.current < GESTURE_GAP_MS) return;
     if (controller.play(GESTURE_TO_CLIP[gesture.name], { force: true }))
       lastGestureAt.current = now;
-  }, [controller, gesture]);
+  });
 
-  // A presenter that mounts mid-induction ignores actions cued for the one before.
-  const lastAction = useRef<number | null>(action?.nonce ?? null);
-  useEffect(() => {
-    if (!action || action.nonce === lastAction.current) return;
-    lastAction.current = action.nonce;
+  // Like a gesture, an action already cued when the presenter appears plays then: the player
+  // clears the cues on every presenter swap (`clearCues`), so it is one meant for this presenter
+  // (for example cued during the stage's exit animation).
+  useCue(action, (action) => {
     for (const name of action.names) controller.play(name, { force: true });
-  }, [controller, action]);
+  });
 
   useEffect(() => {
     controller.setSpeaking(speaking);
@@ -121,19 +150,15 @@ export function Avatar({
   }, [controller, word, speaking]);
 
   // A ready-drawn character, driven by the same controller and poses.
-  if (avatar.appearance.character) {
-    return (
-      <SpriteCharacter
-        character={avatar.appearance.character}
-        pose={frozen ?? pose}
-        portrait={portrait}
-        className={className}
-        label={`${avatar.name}, presenter`}
-      />
-    );
-  }
-
-  return (
+  const drawing = avatar.appearance.character ? (
+    <SpriteCharacter
+      character={avatar.appearance.character}
+      pose={frozen ?? pose}
+      portrait={portrait}
+      className={className}
+      label={`${avatar.name}, presenter`}
+    />
+  ) : (
     <Character
       appearance={avatar.appearance}
       pose={frozen ?? pose}
@@ -142,4 +167,45 @@ export function Avatar({
       label={`${avatar.name}, presenter`}
     />
   );
+
+  // A 3D cartoon presenter. Shows the 2D drawing while its code loads or without WebGL.
+  const cartoon = look ? (
+    <Suspense fallback={drawing}>
+      <ToonAvatar
+        look={look}
+        emotion={emotion}
+        gesture={gesture}
+        action={action}
+        speaking={speaking}
+        word={word}
+        className={className}
+        label={`${avatar.name}, presenter`}
+        fallback={drawing}
+        onFallbackShown={setToonFailed}
+      />
+    </Suspense>
+  ) : null;
+
+  // A realistic 3D presenter on the stage. Loads on demand and shows the 3D cartoon (if set) or the
+  // 2D drawing until ready or if the model is missing.
+  if (realistic) {
+    return (
+      <Suspense fallback={cartoon ?? drawing}>
+        <HumanAvatar
+          body={realistic}
+          emotion={emotion}
+          gesture={gesture}
+          action={action}
+          speaking={speaking}
+          word={word}
+          className={className}
+          label={`${avatar.name}, presenter`}
+          fallback={cartoon ?? drawing}
+          onFallbackShown={setRealisticFallback}
+        />
+      </Suspense>
+    );
+  }
+  if (cartoon) return cartoon;
+  return drawing;
 }

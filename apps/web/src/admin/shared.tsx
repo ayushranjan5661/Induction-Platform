@@ -2,6 +2,7 @@
 import {
   EMOTIONS,
   GESTURES,
+  SEGMENT_ACTIONS,
   type AdminModuleDto,
   type AiStatusDto,
   type AvatarDto,
@@ -29,6 +30,11 @@ export const useAvatars = () =>
     queryKey: ['admin', 'avatars'],
     queryFn: () => api.get<AvatarDto[]>('/admin/avatars'),
   });
+/** Looks up a presenter's name by id; unknown ids show `fallback` (the id itself by default). */
+export function useAvatarName(fallback?: string): (id: string) => string {
+  const avatars = useAvatars();
+  return (id) => avatars.data?.find((a) => a.id === id)?.name ?? fallback ?? id;
+}
 export const useBusinessUnits = () =>
   useQuery({
     queryKey: ['admin', 'business-units'],
@@ -148,6 +154,7 @@ export function SegmentsEditor({
     queryFn: () => api.get<AiStatusDto>('/admin/ai/status'),
     staleTime: 60_000,
   });
+  const avatars = useAvatars();
   const [directing, setDirecting] = useState(false);
   const [directError, setDirectError] = useState('');
   const spoken = segments.filter((s) => s.text.trim());
@@ -223,6 +230,39 @@ export function SegmentsEditor({
               {GESTURES.map((gesture) => (
                 <option key={gesture} value={gesture}>
                   {gesture === 'NONE' ? 'No gesture' : pretty(gesture)}
+                </option>
+              ))}
+            </Select>
+            <Select
+              className="!w-40"
+              value={segment.action ?? 'NONE'}
+              onChange={(e) =>
+                patch(index, {
+                  action:
+                    e.target.value === 'NONE'
+                      ? undefined
+                      : (e.target.value as ScriptSegment['action']),
+                })
+              }
+              aria-label="Action"
+            >
+              {SEGMENT_ACTIONS.map((action) => (
+                <option key={action} value={action}>
+                  {action === 'NONE' ? 'No action' : pretty(action)}
+                </option>
+              ))}
+            </Select>
+            <Select
+              className="!w-48"
+              value={segment.speakerId ?? ''}
+              onChange={(e) => patch(index, { speakerId: e.target.value || null })}
+              aria-label="Speaker"
+              title="Who speaks this segment. A different presenter turns the step into a conversation."
+            >
+              <option value="">Step presenter speaks</option>
+              {avatars.data?.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name} speaks
                 </option>
               ))}
             </Select>

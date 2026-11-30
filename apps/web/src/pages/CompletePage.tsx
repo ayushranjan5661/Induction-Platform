@@ -1,4 +1,4 @@
-import type { SummaryDto } from '@induction/shared';
+import type { CertificateDto, SummaryDto } from '@induction/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactElement } from 'react';
 import { Link, Navigate } from 'react-router-dom';
@@ -41,6 +41,11 @@ export function CompletePage(): ReactElement {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [clap, setClap] = useState(1);
+  const certificate = useQuery({
+    queryKey: ['certificate'],
+    queryFn: () => api.get<{ certificate: CertificateDto | null }>('/certificate'),
+    enabled: summary.data?.status === 'COMPLETED',
+  });
 
   if (summary.isLoading) return <Loading what="Loading your summary" />;
   if (summary.isError || !summary.data) {
@@ -164,6 +169,10 @@ export function CompletePage(): ReactElement {
             )}
           </div>
 
+          {certificate.data?.certificate && (
+            <Certificate certificate={certificate.data.certificate} />
+          )}
+
           <Link
             to="/welcome"
             className="inline-block text-sm text-blue-100 underline hover:text-white"
@@ -172,6 +181,35 @@ export function CompletePage(): ReactElement {
           </Link>
         </section>
       </main>
+    </div>
+  );
+}
+
+/** Issued by the finalize agent only when the session evidence is valid (blueprint SP5). */
+function Certificate({ certificate }: { certificate: CertificateDto }): ReactElement {
+  return (
+    <div className="certificate rounded-2xl border-4 border-double border-amber-400 bg-white p-6 text-slate-900">
+      <p className="text-xs font-semibold uppercase tracking-widest text-amber-600">
+        Certificate of completion
+      </p>
+      <h2 className="mt-2 text-2xl font-semibold">{certificate.name}</h2>
+      <p className="mt-1 text-sm text-slate-600">
+        completed the LevelShift induction on {formatDate(certificate.issuedAt)}.
+      </p>
+      <ul className="mt-3 space-y-0.5 text-xs text-slate-600">
+        {certificate.modules.map((m, i) => (
+          // Titles need not be unique; the list never reorders.
+          <li key={`${i}-${m.manifestHash}`}>
+            {m.title} <span className="text-slate-400">v{m.version}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 font-mono text-[11px] text-slate-500">
+        Serial {certificate.serial} · evidence {certificate.evidenceDigest.slice(0, 16)}
+      </p>
+      <Button small className="mt-3 print:hidden" onClick={() => window.print()}>
+        Print or save as PDF
+      </Button>
     </div>
   );
 }

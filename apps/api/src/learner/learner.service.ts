@@ -9,6 +9,7 @@ import {
   FEEDBACK_EXPRESSION,
   type AttemptResponseDto,
   type AvatarDto,
+  type CertificateDto,
   type Clip,
   type FeedbackInput,
   type InductionDto,
@@ -20,6 +21,15 @@ import {
 import { Prisma, type Avatar, type Enrollment, type Module, type Step } from '@prisma/client';
 import type { AuthUser } from '../auth/auth.types';
 import { toAvatarDto, toSegments } from '../common/mappers';
+import { FinalizeAgent } from '../agents/finalize.agent';
+import { SessionAgent } from '../agents/session.agent';
+import {
+  checkpointEvidence,
+  presentStep,
+  presenterFor,
+  stepEvidence,
+  type CheckpointEvidence,
+} from '../agents/session.logic';
 import { PrismaService } from '../prisma/prisma.service';
 import { advance, orderStepsForUser, resolvePosition, type Position } from './progress.logic';
 import {
@@ -41,7 +51,11 @@ interface LearnerState {
 
 @Injectable()
 export class LearnerService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly session: SessionAgent,
+    private readonly finalizer: FinalizeAgent,
+  ) {}
 
   /* ---------------------------------------------------------------- */
   /* State                                                             */
@@ -110,10 +124,21 @@ export class LearnerService {
   async getInduction(user: AuthUser): Promise<InductionDto> {
     const state = await this.loadState(user);
     const avatars: Record<string, AvatarDto> = {};
+    // SP4 routing: unit representatives and conversation speakers are presenters too.
+    const { reps } = await this.session.routing();
+    const extra = new Set<string>();
     for (const mod of state.modules) {
       avatars[mod.avatar.id] = toAvatarDto(mod.avatar);
       for (const step of mod.steps) {
         if (step.avatar) avatars[step.avatar.id] = toAvatarDto(step.avatar);
+        extra.add(presenterFor(step, mod.avatarId, reps));
+        for (const seg of toSegments(step.segments)) if (seg.speakerId) extra.add(seg.speakerId);
+      }
+    }
+    const missing = [...extra].filter((id) => !avatars[id]);
+    if (missing.length > 0) {
+      for (const a of await this.prisma.avatar.findMany({ where: { id: { in: missing } } })) {
+        avatars[a.id] = toAvatarDto(a);
       }
     }
     const started = state.enrollment.status !== 'NOT_STARTED';
@@ -148,6 +173,11 @@ export class LearnerService {
     if (!isCurrent && !state.completed.has(mod.id)) {
       throw new ForbiddenException('This module unlocks after you finish the one before it');
     }
+    // SP4: play only the approved, registered version of the module.
+    const [, routing] = await Promise.all([
+      this.session.approvedManifest(user.id, mod),
+      this.session.routing(),
+    ]);
 
     // Opening the current module for the first time starts the induction.
     if (isCurrent && state.position && state.enrollment.status === 'NOT_STARTED') {
@@ -177,18 +207,21 @@ export class LearnerService {
       ).map((a) => a.topic),
     );
 
-    return mod.steps.map((step) => ({
-      id: step.id,
-      order: step.order,
-      type: step.type,
-      title: step.title,
-      topic: step.topic,
-      emotion: step.emotion,
-      avatarId: step.avatarId ?? mod.avatarId,
-      segments: toSegments(step.segments),
-      ackText: step.ackText,
-      acknowledged: step.type === 'ACKNOWLEDGMENT' && acknowledged.has(step.topic),
-    }));
+    return mod.steps.map((step) => {
+      const { presenterId, segments } = presentStep(step, mod.avatarId, routing);
+      return {
+        id: step.id,
+        order: step.order,
+        type: step.type,
+        title: step.title,
+        topic: step.topic,
+        emotion: step.emotion,
+        avatarId: presenterId,
+        segments,
+        ackText: step.ackText,
+        acknowledged: step.type === 'ACKNOWLEDGMENT' && acknowledged.has(step.topic),
+      };
+    });
   }
 
   /* ---------------------------------------------------------------- */
@@ -204,18 +237,28 @@ export class LearnerService {
     if (state.completed.has(owner.id)) return this.toPositionDto(state);
 
     const { module: mod, step } = this.requireCurrentStep(state, stepId);
+    // SP4: evidence is tied to the approved manifest the learner is playing.
+    const [manifestHash, routing] = await Promise.all([
+      this.session.approvedManifest(user.id, mod),
+      this.session.routing(),
+    ]);
 
+    let checkpoint: CheckpointEvidence | null = null;
     if (step.type === 'QUESTION') {
       const assignment = await this.prisma.userQuestion.findUnique({
         where: { userId_stepId: { userId: user.id, stepId } },
+        include: { question: { select: { id: true, version: true } } },
       });
       if (assignment) {
         const attempts = await this.prisma.attempt.findMany({
           where: { userId: user.id, questionId: assignment.questionId },
         });
         if (!isResolved(attempts)) throw new ConflictException('Answer the question to continue');
+        checkpoint = checkpointEvidence(assignment.question, attempts);
       } else if (await this.poolHasQuestions(step)) {
         throw new ConflictException('Answer the question to continue');
+      } else {
+        checkpoint = checkpointEvidence(null, []);
       }
     }
 
@@ -235,8 +278,29 @@ export class LearnerService {
 
     const next = advance(state.modules, { moduleId: mod.id, stepId }, state.completed);
     const now = new Date();
+    const shown = presentStep(step, mod.avatarId, routing);
+    const evidence = stepEvidence(step, shown.segments, shown.presenterId);
 
     await this.prisma.$transaction(async (tx) => {
+      // SP4 evidence: transcript, expressions and checkpoint result. Idempotent per manifest.
+      await tx.sessionEvidence.createMany({
+        data: [
+          {
+            userId: user.id,
+            moduleId: mod.id,
+            moduleVersion: mod.version,
+            manifestHash,
+            stepId,
+            stepType: evidence.stepType,
+            transcript: evidence.transcript,
+            expressions: evidence.expressions as unknown as Prisma.InputJsonArray,
+            checkpoint: checkpoint
+              ? (checkpoint as unknown as Prisma.InputJsonObject)
+              : Prisma.DbNull,
+          },
+        ],
+        skipDuplicates: true,
+      });
       if (next.completedModuleId) {
         await tx.moduleProgress.upsert({
           where: { userId_moduleId: { userId: user.id, moduleId: next.completedModuleId } },
@@ -278,6 +342,11 @@ export class LearnerService {
         },
       });
     });
+
+    // SP4 audit package for the finished module, then SP5 when the induction is finished.
+    // Both are recorded in telemetry and never undo the learner's progress.
+    if (next.completedModuleId) await this.session.moduleCompleted(user.id, mod.id, manifestHash);
+    if (next.kind === 'finished') await this.finalizer.finalize(user.id, 'enrollment.completed');
 
     return next.kind === 'finished'
       ? { status: 'COMPLETED', currentModuleId: null, currentStepId: null }
@@ -504,6 +573,11 @@ export class LearnerService {
       create: { userId: user.id, ...input },
     });
     return { ok: true };
+  }
+
+  /** The completion certificate, issued by SP5 only when the evidence is valid. */
+  async getCertificate(user: AuthUser): Promise<CertificateDto | null> {
+    return this.finalizer.certificate(user.id);
   }
 
   async getSummary(user: AuthUser): Promise<SummaryDto> {
