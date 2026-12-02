@@ -70,6 +70,35 @@ export function mouthRows(s: MouthState, n = 16): { half: number; rows: MouthRow
   return { half, rows };
 }
 
+/**
+ * Resting lid angles (radians about the eye's x axis). `open`: the upper lid just covers the
+ * top of the iris, as in a relaxed adult eye; `shut`: a blink; `low`: the lower lid touching
+ * the bottom of the iris.
+ */
+export const LIDS = { open: -0.5, shut: 1.42, low: -0.08 } as const;
+
+/**
+ * Height of the lips' coloured part (pitch) at `x` across the mouth (-1 to 1 between the
+ * corners). The upper lip has a cupid's bow: two peaks either side of a dip in the middle; the
+ * lower lip is fuller, one soft curve. Both taper to nothing at the corners, thin as the mouth
+ * opens or spreads (lips stretch) and thicken when rounded (lips push forward).
+ */
+export function lipHeights(
+  x: number,
+  s: Pick<MouthState, 'open' | 'wide' | 'round'>,
+  fullness = 1,
+): { upper: number; lower: number } {
+  const ax = Math.min(1, Math.abs(x));
+  const body = Math.pow(1 - ax * ax, 0.85);
+  const bow = 1 - 0.2 * Math.exp(-((ax / 0.13) ** 2)) + 0.1 * Math.exp(-(((ax - 0.3) / 0.2) ** 2));
+  const stretch =
+    1 - 0.3 * clamp(s.open, 0, 1) - 0.14 * clamp(s.wide, 0, 1) + 0.25 * clamp(s.round, 0, 1);
+  return {
+    upper: 0.04 * fullness * stretch * body * bow,
+    lower: 0.058 * fullness * stretch * body,
+  };
+}
+
 /** How far the chin drops (head units) for an opening. */
 export const jawDrop = (open: number): number => 0.02 * clamp(open, 0, 1);
 

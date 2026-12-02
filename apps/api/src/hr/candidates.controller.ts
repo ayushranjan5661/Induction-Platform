@@ -11,7 +11,9 @@ import {
   Put,
 } from '@nestjs/common';
 import {
+  CandidateAccessSchema,
   CandidateCreateSchema,
+  type CandidateAccess,
   type CandidateCreateInput,
   type CandidateDto,
   type CredentialsDto,
@@ -69,6 +71,11 @@ export class CandidatesController {
       const correct = u.attempts.filter((a) => a.isCorrect).length;
       return {
         id: u.id,
+        access: {
+          induction: u.inductionAccess,
+          policyChat: u.policyChatAccess,
+          allModulesUnlocked: u.modulesUnlocked,
+        },
         employeeId: u.employeeId,
         email: u.email,
         name: `${u.firstName} ${u.lastName}`.trim(),
@@ -209,6 +216,39 @@ export class CandidatesController {
     ]);
     // Blocking or unblocking changes eligibility.
     await this.onboarding.initiate(id, 'enrollment.status-changed');
+    return { ok: true };
+  }
+
+  /**
+   * What the candidate may use: the induction session, the policy chatbot, and whether the
+   * modules open in any order. Takes effect on the candidate's next request.
+   */
+  @Put(':id/access')
+  async setAccess(
+    @CurrentUser() actor: AuthUser,
+    @Param('id') id: string,
+    @Body(new ZodPipe(CandidateAccessSchema)) body: CandidateAccess,
+  ): Promise<{ ok: true }> {
+    await this.candidate(id);
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id },
+        data: {
+          inductionAccess: body.induction,
+          policyChatAccess: body.policyChat,
+          modulesUnlocked: body.allModulesUnlocked,
+        },
+      }),
+      this.prisma.auditLog.create({
+        data: {
+          actorId: actor.id,
+          action: 'candidate.set-access',
+          entityType: 'user',
+          entityId: id,
+          details: { ...body },
+        },
+      }),
+    ]);
     return { ok: true };
   }
 }

@@ -14,7 +14,7 @@ import {
   stepTarget,
   wrapA,
 } from './gait.logic';
-import { CHARACTER_LOOKS, lookFor } from './looks';
+import { CHARACTER_LOOKS, customise, darken, lookFor } from './looks';
 import { blendArm, EMOTION_FACE, gestureFor, REST, talkBeat } from './poses.logic';
 
 describe('gait math', () => {
@@ -184,5 +184,40 @@ describe('looks', () => {
     expect(l.top).toBe('jacket');
     expect(l.outfit).toBe('#112233');
     expect(l.hairStyle).toBe('spikes');
+  });
+
+  it('applies a presenter own changes over the character look', () => {
+    const a = AvatarAppearanceSchema.parse({
+      character: '13-yuki',
+      look: { skin: '#7A4A2C', hairStyle: 'long', top: 'jacket', outfit: '#112233' },
+    });
+    const base = CHARACTER_LOOKS['13-yuki'];
+    const l = lookFor(a);
+    expect(l.skin).toBe('#7A4A2C');
+    expect(l.hairStyle).toBe('long');
+    expect(l.top).toBe('jacket');
+    expect(l.outfit).toBe('#112233');
+    // untouched parts stay the character's
+    expect(l.pants).toBe(base.pants);
+    expect(l.glasses).toBe(base.glasses);
+    // a jacket has no tie, and the shirt under it stays a different colour
+    expect(l.tie).toBeUndefined();
+    expect(l.inner).not.toBe(l.outfit);
+    expect(l.trim).toBe(darken('#112233', 0.82));
+    expect(lookFor(AvatarAppearanceSchema.parse({ character: '13-yuki' }))).toBe(base);
+  });
+
+  it('drops parts that no longer fit, and turns accessories on and off', () => {
+    const omar = CHARACTER_LOOKS['14-omar'];
+    expect(customise(omar, { figure: 'feminine' }).beard).toBe(false);
+    expect(customise(omar, { hood: true }).hood).toBe(true);
+    expect(customise(omar, { hood: true, top: 'polo' }).hood).toBe(false);
+    expect(customise(omar, { glasses: true }).glasses).toBe('#2A2A2A');
+    const arjun = CHARACTER_LOOKS['02-arjun'];
+    expect(customise(arjun, { glasses: false }).glasses).toBeUndefined();
+    expect(customise(arjun, { tie: false }).tie).toBeUndefined();
+    expect(customise(arjun, { tieColor: '#AA0000' }).tie).toBe('#AA0000');
+    // two-tone sleeves go when the jacket is recoloured
+    expect(customise(CHARACTER_LOOKS['04-kofi'], { outfit: '#335577' }).sleeves).toBeUndefined();
   });
 });

@@ -1,5 +1,5 @@
 /** HR: invite a candidate with an employee id and email, then share the link or the login. */
-import type { CandidateDto, CredentialsDto } from '@induction/shared';
+import type { CandidateAccess, CandidateDto, CredentialsDto } from '@induction/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type FormEvent, type ReactElement } from 'react';
 import { EmployeeDetail } from '../admin/EmployeesPage';
@@ -11,6 +11,7 @@ import {
   Field,
   Input,
   Loading,
+  Modal,
   PageHeader,
   EligibilityBadge,
   StatusBadge,
@@ -32,6 +33,7 @@ export function CandidatesPage(): ReactElement {
   const [error, setError] = useState('');
   const [issued, setIssued] = useState<CredentialsDto | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [accessFor, setAccessFor] = useState<CandidateDto | null>(null);
   const [search, setSearch] = useState('');
 
   const reload = async () => {
@@ -244,6 +246,7 @@ export function CandidatesPage(): ReactElement {
                   {c.name}
                 </button>
                 <span className="block text-xs text-slate-500">{c.email}</span>
+                <AccessNotes access={c.access} />
               </td>
               <td>{c.employeeId ?? '–'}</td>
               <td>
@@ -302,6 +305,14 @@ export function CandidatesPage(): ReactElement {
                   </Button>
                   <Button
                     small
+                    disabled={busy}
+                    onClick={() => setAccessFor(c)}
+                    title="Induction session, modules and policy chatbot"
+                  >
+                    Access
+                  </Button>
+                  <Button
+                    small
                     variant={c.isActive ? 'danger' : 'secondary'}
                     disabled={busy || toggling !== null}
                     onClick={() => void setActive(c)}
@@ -337,6 +348,130 @@ export function CandidatesPage(): ReactElement {
         />
       )}
       {detailId && <EmployeeDetail id={detailId} onClose={() => setDetailId(null)} />}
+      {accessFor && (
+        <AccessModal
+          candidate={accessFor}
+          onClose={() => setAccessFor(null)}
+          onSaved={async () => {
+            await reload();
+            setAccessFor(null);
+          }}
+        />
+      )}
     </>
+  );
+}
+
+/** Short notes under a candidate's name for anything HR changed from the default access. */
+function AccessNotes({ access }: { access: CandidateAccess }): ReactElement | null {
+  const notes = [
+    !access.induction && { text: 'Induction restricted', tone: 'bg-red-50 text-red-700' },
+    !access.policyChat && { text: 'Policy chatbot restricted', tone: 'bg-red-50 text-red-700' },
+    access.allModulesUnlocked && {
+      text: 'All modules unlocked',
+      tone: 'bg-emerald-50 text-emerald-700',
+    },
+  ].filter((n): n is { text: string; tone: string } => !!n);
+  if (notes.length === 0) return null;
+  return (
+    <span className="mt-1 flex flex-wrap gap-1">
+      {notes.map((n) => (
+        <span key={n.text} className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${n.tone}`}>
+          {n.text}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+const ACCESS_OPTIONS: {
+  key: keyof CandidateAccess;
+  /** The box is ticked when the access value equals this. */
+  on: boolean;
+  label: string;
+  hint: string;
+}[] = [
+  {
+    key: 'allModulesUnlocked',
+    on: true,
+    label: 'Unlock all induction modules',
+    hint: 'The candidate can open the modules in any order. Otherwise each module unlocks after the one before it.',
+  },
+  {
+    key: 'induction',
+    on: false,
+    label: 'Restrict the induction session',
+    hint: 'The candidate cannot attend or continue the induction until you allow it again. Their progress is kept.',
+  },
+  {
+    key: 'policyChat',
+    on: false,
+    label: 'Restrict the policy chatbot',
+    hint: 'The candidate cannot ask the policy chatbot questions.',
+  },
+];
+
+/** HR decides what one candidate may use. */
+function AccessModal({
+  candidate,
+  onClose,
+  onSaved,
+}: {
+  candidate: CandidateDto;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}): ReactElement {
+  const [access, setAccess] = useState<CandidateAccess>(candidate.access);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const changed = ACCESS_OPTIONS.some((o) => access[o.key] !== candidate.access[o.key]);
+
+  const save = async () => {
+    setSaving(true);
+    setError('');
+    try {
+      await api.put(`/hr/candidates/${candidate.id}/access`, access);
+      await onSaved();
+    } catch (err) {
+      setError(errorMessage(err));
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal title={`Access for ${candidate.name}`} onClose={onClose}>
+      <div className="space-y-3">
+        {ACCESS_OPTIONS.map((o) => (
+          <label
+            key={o.key}
+            className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-3 hover:bg-slate-50"
+          >
+            <input
+              type="checkbox"
+              className="mt-1 h-4 w-4"
+              checked={access[o.key] === o.on}
+              onChange={(e) => setAccess({ ...access, [o.key]: e.target.checked === o.on })}
+            />
+            <span>
+              <span className="block text-sm font-medium text-slate-900">{o.label}</span>
+              <span className="block text-sm text-slate-500">{o.hint}</span>
+            </span>
+          </label>
+        ))}
+        {access.allModulesUnlocked && !access.induction && (
+          <p className="text-sm text-amber-700">
+            The induction session is restricted, so unlocking the modules has no effect until you
+            allow it again.
+          </p>
+        )}
+        <ErrorNote>{error}</ErrorNote>
+        <div className="flex justify-end gap-2">
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" disabled={saving || !changed} onClick={() => void save()}>
+            {saving ? 'Saving…' : 'Save access'}
+          </Button>
+        </div>
+      </div>
+    </Modal>
   );
 }

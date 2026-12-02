@@ -325,6 +325,7 @@ export class DashboardController {
   @Get('acknowledgments')
   async acknowledgments(): Promise<AcknowledgmentRowDto[]> {
     const rows = await this.prisma.acknowledgment.findMany({
+      where: { user: this.learners },
       include: { user: true, module: true },
       orderBy: { acknowledgedAt: 'desc' },
       take: 5000,

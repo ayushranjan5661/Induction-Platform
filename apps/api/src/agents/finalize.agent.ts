@@ -262,6 +262,8 @@ export class FinalizeAgent {
 
   async handovers(): Promise<HandoverDto[]> {
     const rows = await this.prisma.completion.findMany({
+      // Candidates only: staff who take the induction for themselves are not handed over.
+      where: { user: { role: 'LEARNER' } },
       include: {
         user: {
           select: {
@@ -300,19 +302,27 @@ export class FinalizeAgent {
         orderBy: { order: 'asc' },
         include: { steps: true },
       }),
+      // Candidates only, here and below: staff runs are not part of these signals.
       this.prisma.enrollment.findMany({
-        where: { status: 'IN_PROGRESS' },
+        where: { status: 'IN_PROGRESS', user: { role: 'LEARNER' } },
         select: { userId: true, currentModuleId: true },
       }),
       this.prisma.sessionEvidence.findMany({
-        where: { createdAt: { gte: new Date(Date.now() - 30 * 86_400_000) } },
+        where: {
+          createdAt: { gte: new Date(Date.now() - 30 * 86_400_000) },
+          user: { role: 'LEARNER' },
+        },
         select: { userId: true, moduleId: true, createdAt: true },
       }),
       this.prisma.agentRun.findMany({
         where: { createdAt: { gte: weekAgo } },
         select: { agentId: true, durationMs: true },
       }),
-      this.prisma.completion.groupBy({ by: ['status'], _count: { _all: true } }),
+      this.prisma.completion.groupBy({
+        by: ['status'],
+        where: { user: { role: 'LEARNER' } },
+        _count: { _all: true },
+      }),
     ]);
 
     // One pass over the evidence: last activity per learner, and step times per module and learner.

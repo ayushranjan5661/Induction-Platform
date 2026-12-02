@@ -2,6 +2,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent, type ReactElement } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
+import { Logo } from '../components/Logo';
 import { Button, ErrorNote, Field, Input } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { FullPageNote, homeFor, useLogout, useMe } from '../lib/auth';
@@ -11,10 +12,8 @@ function Frame({ title, children }: { title: string; children: React.ReactNode }
   return (
     <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-brand-900 via-blue-900 to-brand-600 p-6">
       <div className="w-full max-w-md rounded-2xl bg-white p-7 shadow-xl">
-        <p className="text-xs font-semibold uppercase tracking-widest text-brand-600">
-          LevelShift Induction
-        </p>
-        <h1 className="mt-1 text-2xl font-semibold text-slate-900">{title}</h1>
+        <Logo induction onLight className="h-5 w-auto" />
+        <h1 className="mt-3 text-2xl font-semibold text-slate-900">{title}</h1>
         <div className="mt-4">{children}</div>
       </div>
     </div>

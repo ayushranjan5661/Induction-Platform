@@ -1,3 +1,5 @@
+import { Logo } from '../components/Logo';
+import { BackToPanel } from '../components/BackToPanel';
 import type { CertificateDto, SummaryDto } from '@induction/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactElement } from 'react';
@@ -75,17 +77,18 @@ export function CompletePage(): ReactElement {
   return (
     <div className="min-h-screen bg-gradient-to-b from-brand-900 via-blue-900 to-slate-900 text-white">
       <header className="mx-auto flex max-w-5xl items-center justify-between px-6 py-5">
-        <span className="text-sm font-semibold uppercase tracking-widest text-blue-200">
-          LevelShift Induction
+        <Logo induction className="h-6 w-auto" />
+        <span className="flex items-center gap-3">
+          <BackToPanel />
+          <Button
+            variant="ghost"
+            small
+            className="!text-blue-100 hover:!bg-white/10"
+            onClick={() => void logout()}
+          >
+            Sign out
+          </Button>
         </span>
-        <Button
-          variant="ghost"
-          small
-          className="!text-blue-100 hover:!bg-white/10"
-          onClick={() => void logout()}
-        >
-          Sign out
-        </Button>
       </header>
       <main className="mx-auto grid max-w-5xl gap-8 px-6 pb-16 lg:grid-cols-[1fr_1.1fr]">
         <section>

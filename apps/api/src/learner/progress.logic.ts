@@ -90,9 +90,10 @@ export function advance(
       completedModuleId: null,
     };
   }
+  // A later module the learner already finished (modules taken out of order) is passed over.
   for (const nextModule of modules.slice(moduleIndex + 1)) {
     const first = nextModule.steps[0];
-    if (first) {
+    if (first && !completedModuleIds.has(nextModule.id)) {
       return {
         kind: 'step',
         position: { moduleId: nextModule.id, stepId: first.id },
@@ -113,4 +114,22 @@ export function advance(
     }
   }
   return { kind: 'finished', completedModuleId: mod.id };
+}
+
+export type OpenDecision = 'current' | 'replay' | 'switch' | 'locked';
+
+/**
+ * What opening a module means for a learner: carry on with the `current` one, `replay` a
+ * finished one, `switch` to another unfinished one (only when HR unlocked all modules), or
+ * `locked` (the induction is taken in order).
+ */
+export function openDecision(
+  moduleId: string,
+  position: Position | null,
+  completedModuleIds: ReadonlySet<string>,
+  allModulesUnlocked: boolean,
+): OpenDecision {
+  if (completedModuleIds.has(moduleId)) return 'replay';
+  if (position?.moduleId === moduleId) return 'current';
+  return allModulesUnlocked ? 'switch' : 'locked';
 }

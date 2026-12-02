@@ -40,7 +40,7 @@ import {
   questionCreateInputs,
   stepCreateInputs,
 } from '../content/default-content';
-import type { AvatarKey } from '../content/seed-content';
+import { BUSINESS_UNITS, type AvatarKey } from '../content/seed-content';
 import { ExperienceAgent } from '../agents/experience.agent';
 import { needsLegal } from '../agents/content-snapshot';
 import { GovernanceAgent } from '../agents/governance.agent';
@@ -237,6 +237,7 @@ export class ContentService {
    * acknowledgments on the default modules are kept; questions candidates have
    * already answered are archived (not deleted) so their quiz results stay.
    * Default presenters are re-created only if missing; edited ones are kept.
+   * Default business units without a representative get their default one.
    */
   async resetToDefault(actor: AuthUser): Promise<{ ok: true }> {
     await this.prisma.$transaction(
@@ -247,6 +248,13 @@ export class ContentService {
           const id =
             found?.id ?? (await tx.avatar.create({ data: avatarCreateInput(def, index) })).id;
           avatarIds.set(def.key, id);
+        }
+        // Default units without a representative get theirs back; an admin's choice is kept.
+        for (const unit of BUSINESS_UNITS) {
+          await tx.businessUnit.updateMany({
+            where: { slug: unit.slug, representativeAvatarId: null },
+            data: { representativeAvatarId: avatarIds.get(unit.rep) ?? null },
+          });
         }
         const avatarId = (key: AvatarKey): string => {
           const id = avatarIds.get(key);

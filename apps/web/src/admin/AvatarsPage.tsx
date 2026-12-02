@@ -5,9 +5,11 @@ import {
   GESTURES,
   BOTTOMS,
   BUILDS,
-  HAIR_STYLES,
-  TOPS,
+  LOOK_HAIR_STYLES,
+  LOOK_TOPS,
+  type AvatarAppearance,
   type AvatarDto,
+  type AvatarLook,
   type AvatarUpsertInput,
   type CharacterId,
   type Emotion,
@@ -29,6 +31,7 @@ import {
   pretty,
 } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
+import { ACCENTED, HOODED, LAYERED, TIED, lookFor } from '../toon3d/looks';
 import { PresenterPreview, useAvatars, useRefreshContent } from './shared';
 
 const BLANK: AvatarUpsertInput = {
@@ -54,6 +57,8 @@ const BLANK: AvatarUpsertInput = {
     glasses: false,
     beard: false,
     earrings: false,
+    realistic: 'female',
+    toon3d: true,
   },
   voiceGender: 'female',
   voiceLang: 'en-IN',
@@ -70,7 +75,12 @@ const toInput = (a: AvatarDto): AvatarUpsertInput => ({
   entryGesture: a.entryGesture,
   exitGesture: a.exitGesture,
   energy: a.energy,
-  appearance: a.appearance,
+  // There is no cartoon choice: a presenter without a model gets its voice's one.
+  appearance: {
+    ...a.appearance,
+    realistic: a.appearance.realistic ?? (a.voice.gender === 'male' ? 'male' : 'female'),
+    toon3d: true,
+  },
   voiceGender: a.voice.gender,
   voiceLang: a.voice.lang,
   voicePitch: a.voice.pitch,
@@ -219,8 +229,6 @@ function AvatarForm({
   const [tryGesture, setTryGesture] = useState<{ name: Gesture; nonce: number } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const look = (patch: Partial<AvatarUpsertInput['appearance']>) =>
-    setForm({ ...form, appearance: { ...form.appearance, ...patch } });
   const preview = toPreview(form);
 
   const save = async () => {
@@ -276,7 +284,8 @@ function AvatarForm({
                 const picked = CHARACTERS.find((c) => c.id === character);
                 setForm({
                   ...form,
-                  appearance: { ...form.appearance, character },
+                  // Another character starts from its own look again.
+                  appearance: { ...form.appearance, character, look: undefined },
                   // A new presenter takes the character's voice by default.
                   ...(!avatar && picked
                     ? { voiceGender: picked.figure === 'masculine' ? 'male' : 'female' }
@@ -288,146 +297,28 @@ function AvatarForm({
 
           <Field
             label="Presented as"
-            hint="Every presenter is 3D. The 3D cartoon builds the character above in 3D and walks, gestures and talks like a person; it needs no files. Realistic 3D needs the model files in apps/web/public/avatars3d and shows the 3D cartoon until they are added."
+            hint="Realistic 3D needs the model files in apps/web/public/avatars3d; until they are added, the character above is shown as a 3D cartoon."
           >
             <Select
-              value={form.appearance.realistic ?? 'toon'}
+              value={form.appearance.realistic ?? (form.voiceGender === 'male' ? 'male' : 'female')}
               onChange={(e) => {
-                const v = e.target.value;
                 setForm({
                   ...form,
                   appearance: {
                     ...form.appearance,
-                    realistic: v === 'male' || v === 'female' ? v : undefined,
+                    realistic: e.target.value === 'male' ? 'male' : 'female',
                     // A realistic model falls back to the 3D cartoon when its files are missing.
                     toon3d: true,
                   },
                 });
               }}
             >
-              <option value="toon">3D cartoon character</option>
               <option value="female">Realistic 3D person (female model)</option>
               <option value="male">Realistic 3D person (male model)</option>
             </Select>
           </Field>
 
-          {form.appearance.character ? (
-            <Colour
-              label="Stage colour"
-              value={form.themeColor}
-              onChange={(themeColor) => setForm({ ...form, themeColor })}
-            />
-          ) : (
-            <div>
-              <p className="mb-2 text-sm font-medium text-slate-700">Look</p>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <Colour
-                  label="Skin"
-                  value={form.appearance.skin}
-                  onChange={(skin) => look({ skin })}
-                />
-                <Colour
-                  label="Hair"
-                  value={form.appearance.hair}
-                  onChange={(hair) => look({ hair })}
-                />
-                <Colour
-                  label="Top"
-                  value={form.appearance.outfit}
-                  onChange={(outfit) => look({ outfit })}
-                />
-                <Colour
-                  label="Collar / inner shirt"
-                  value={form.appearance.shirt}
-                  onChange={(shirt) => look({ shirt })}
-                />
-                <Colour
-                  label="Bottoms"
-                  value={form.appearance.pants}
-                  onChange={(pants) => look({ pants })}
-                />
-                <Colour
-                  label="Shoes"
-                  value={form.appearance.shoes}
-                  onChange={(shoes) => look({ shoes })}
-                />
-                <Colour
-                  label="Stage colour"
-                  value={form.themeColor}
-                  onChange={(themeColor) => setForm({ ...form, themeColor })}
-                />
-                <Select
-                  value={
-                    form.appearance.figure ??
-                    (form.voiceGender === 'male' ? 'masculine' : 'feminine')
-                  }
-                  onChange={(e) => look({ figure: e.target.value as 'masculine' | 'feminine' })}
-                  aria-label="Figure"
-                >
-                  <option value="masculine">Masculine figure</option>
-                  <option value="feminine">Feminine figure</option>
-                </Select>
-                <Select
-                  value={form.appearance.build}
-                  onChange={(e) => look({ build: e.target.value as (typeof BUILDS)[number] })}
-                  aria-label="Build"
-                >
-                  {BUILDS.map((b) => (
-                    <option key={b} value={b}>
-                      {pretty(b.toUpperCase())} build
-                    </option>
-                  ))}
-                </Select>
-                <Select
-                  value={form.appearance.top}
-                  onChange={(e) => look({ top: e.target.value as (typeof TOPS)[number] })}
-                  aria-label="Top"
-                >
-                  {TOPS.map((t) => (
-                    <option key={t} value={t}>
-                      {pretty(t.toUpperCase())}
-                    </option>
-                  ))}
-                </Select>
-                <Select
-                  value={form.appearance.bottom}
-                  onChange={(e) => look({ bottom: e.target.value as (typeof BOTTOMS)[number] })}
-                  aria-label="Bottoms"
-                >
-                  {BOTTOMS.map((b) => (
-                    <option key={b} value={b}>
-                      {pretty(b.toUpperCase())}
-                    </option>
-                  ))}
-                </Select>
-                <Select
-                  value={form.appearance.hairStyle}
-                  onChange={(e) =>
-                    look({ hairStyle: e.target.value as (typeof HAIR_STYLES)[number] })
-                  }
-                  aria-label="Hair style"
-                >
-                  {HAIR_STYLES.map((style) => (
-                    <option key={style} value={style}>
-                      {style === 'sidePart' ? 'Side part' : pretty(style.toUpperCase())}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div className="mt-3 flex flex-wrap gap-4 text-sm text-slate-700">
-                {(['glasses', 'beard', 'earrings'] as const).map((key) => (
-                  <label key={key} className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={form.appearance[key]}
-                      onChange={(e) => look({ [key]: e.target.checked })}
-                    />
-                    {pretty(key.toUpperCase())}
-                  </label>
-                ))}
-              </div>
-            </div>
-          )}
+          <LookEditor form={form} setForm={setForm} />
 
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Default emotion">
@@ -584,6 +475,308 @@ function AvatarForm({
   );
 }
 
+const HAIR_LABEL: Record<(typeof LOOK_HAIR_STYLES)[number], string> = {
+  short: 'Short',
+  sidePart: 'Side part',
+  spikes: 'Spiky',
+  curly: 'Curly',
+  buzz: 'Buzz cut',
+  afro: 'Afro',
+  mohawk: 'Mohawk',
+  bob: 'Bob',
+  long: 'Long',
+  designerLong: 'Designer long',
+  ponytail: 'Ponytail',
+  bun: 'Bun',
+  buns: 'Space buns',
+  braids: 'Braids',
+  hijab: 'Hijab',
+  cap: 'Cap',
+  beanie: 'Beanie',
+  bald: 'Bald',
+};
+const TOP_LABEL: Record<(typeof LOOK_TOPS)[number], string> = {
+  buttonUp: 'Button-up shirt',
+  polo: 'Polo',
+  tee: 'T-shirt',
+  shirt: 'Open shirt over a tee',
+  sweater: 'Sweater with collar',
+  pullover: 'Pullover',
+  turtleneck: 'Turtleneck',
+  vest: 'Sweater vest',
+  cardigan: 'Cardigan',
+  jacket: 'Jacket',
+};
+const SKIN_TONES = [
+  '#F7D8C4',
+  '#F2C6A0',
+  '#E7B48E',
+  '#D59C72',
+  '#C68B5E',
+  '#A8704A',
+  '#7A4A2C',
+  '#5A3320',
+];
+const HAIR_COLOURS = [
+  '#1C1311',
+  '#3A2418',
+  '#6A4428',
+  '#8A5A33',
+  '#B4442A',
+  '#E8C46A',
+  '#9CA0A8',
+  '#F4F1EA',
+];
+
+/** The parts of a look that the 2D drawing of a built presenter also has. */
+const SHARED_FIELDS = {
+  figure: 'figure',
+  build: 'build',
+  skin: 'skin',
+  hair: 'hair',
+  outfit: 'outfit',
+  inner: 'shirt',
+  bottom: 'bottom',
+  pants: 'pants',
+  shoes: 'shoes',
+  glasses: 'glasses',
+  beard: 'beard',
+  earrings: 'earrings',
+} as const;
+
+/**
+ * Everything about how the presenter looks: body, skin, hair, clothes and accessories. It
+ * starts from the chosen character (or a plain built presenter) and stores only the changes.
+ */
+function LookEditor({
+  form,
+  setForm,
+}: {
+  form: AvatarUpsertInput;
+  setForm: (form: AvatarUpsertInput) => void;
+}): ReactElement {
+  const appearance: AvatarAppearance = {
+    ...form.appearance,
+    figure: form.appearance.figure ?? (form.voiceGender === 'male' ? 'masculine' : 'feminine'),
+  };
+  const now = lookFor(appearance);
+  const changed = Object.keys(form.appearance.look ?? {}).length > 0;
+
+  const set = (patch: AvatarLook) => {
+    const next: AvatarAppearance = {
+      ...form.appearance,
+      look: { ...form.appearance.look, ...patch },
+    };
+    // A built presenter's 2D drawing (shown only without WebGL) follows the same choices.
+    if (!next.character) {
+      const plain = next as Record<string, unknown>;
+      for (const [key, field] of Object.entries(SHARED_FIELDS)) {
+        const value = (patch as Record<string, unknown>)[key];
+        if (value !== undefined) plain[field] = value;
+      }
+    }
+    setForm({ ...form, appearance: next });
+  };
+
+  const group = 'rounded-lg border border-slate-200 p-3';
+  const heading = 'mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500';
+  const row = 'grid grid-cols-2 items-center gap-3 sm:grid-cols-3';
+  const check = (label: string, checked: boolean, onChange: (on: boolean) => void) => (
+    <label className="flex items-center gap-2 text-sm text-slate-700">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      {label}
+    </label>
+  );
+
+  return (
+    <div>
+      <div className="mb-2 flex items-center justify-between">
+        <p className="text-sm font-medium text-slate-700">Look</p>
+        {changed && (
+          <Button
+            small
+            onClick={() =>
+              setForm({ ...form, appearance: { ...form.appearance, look: undefined } })
+            }
+          >
+            {form.appearance.character ? 'Reset to the character’s look' : 'Reset look'}
+          </Button>
+        )}
+      </div>
+      <div className="space-y-3">
+        <div className={group}>
+          <p className={heading}>Body and skin</p>
+          <div className={row}>
+            <Select
+              value={now.figure}
+              onChange={(e) => set({ figure: e.target.value as AvatarLook['figure'] })}
+              aria-label="Figure"
+            >
+              <option value="masculine">Masculine figure</option>
+              <option value="feminine">Feminine figure</option>
+            </Select>
+            <Select
+              value={now.build}
+              onChange={(e) => set({ build: e.target.value as (typeof BUILDS)[number] })}
+              aria-label="Build"
+            >
+              {BUILDS.map((b) => (
+                <option key={b} value={b}>
+                  {pretty(b.toUpperCase())} build
+                </option>
+              ))}
+            </Select>
+            <Colour label="Eyes" value={now.eyes} onChange={(eyes) => set({ eyes })} />
+          </div>
+          <Swatches
+            label="Skin colour"
+            options={SKIN_TONES}
+            value={now.skin}
+            onChange={(skin) => set({ skin })}
+          />
+          <div className="mt-2">
+            {check('Freckles', !!now.freckles, (freckles) => set({ freckles }))}
+          </div>
+        </div>
+
+        <div className={group}>
+          <p className={heading}>Hair</p>
+          <div className={row}>
+            <Select
+              value={now.hairStyle}
+              onChange={(e) => set({ hairStyle: e.target.value as AvatarLook['hairStyle'] })}
+              aria-label="Hair style"
+            >
+              {LOOK_HAIR_STYLES.map((h) => (
+                <option key={h} value={h}>
+                  {HAIR_LABEL[h]}
+                </option>
+              ))}
+            </Select>
+            {ACCENTED.has(now.hairStyle) && (
+              <Colour
+                label={now.hairStyle === 'mohawk' ? 'Crest' : HAIR_LABEL[now.hairStyle]}
+                value={now.accent ?? now.hair}
+                onChange={(accent) => set({ accent })}
+              />
+            )}
+            {now.figure === 'masculine' && check('Beard', !!now.beard, (beard) => set({ beard }))}
+          </div>
+          <Swatches
+            label="Hair colour"
+            options={HAIR_COLOURS}
+            value={now.hair}
+            onChange={(hair) => set({ hair })}
+          />
+        </div>
+
+        <div className={group}>
+          <p className={heading}>Clothes</p>
+          <div className={row}>
+            <Select
+              value={now.top}
+              onChange={(e) => set({ top: e.target.value as AvatarLook['top'] })}
+              aria-label="Top"
+            >
+              {LOOK_TOPS.map((t) => (
+                <option key={t} value={t}>
+                  {TOP_LABEL[t]}
+                </option>
+              ))}
+            </Select>
+            <Colour label="Top" value={now.outfit} onChange={(outfit) => set({ outfit })} />
+            {LAYERED.has(now.top) && (
+              <Colour
+                label={now.top === 'shirt' || now.top === 'cardigan' ? 'Tee under' : 'Shirt under'}
+                value={now.inner}
+                onChange={(inner) => set({ inner })}
+              />
+            )}
+            {HOODED.has(now.top) && check('Hood', now.hood, (hood) => set({ hood }))}
+            {TIED.has(now.top) && check('Tie', !!now.tie, (tie) => set({ tie }))}
+            {TIED.has(now.top) && now.tie && (
+              <Colour label="Tie" value={now.tie} onChange={(tieColor) => set({ tieColor })} />
+            )}
+          </div>
+          <div className={`${row} mt-3`}>
+            <Select
+              value={now.bottom}
+              onChange={(e) => set({ bottom: e.target.value as (typeof BOTTOMS)[number] })}
+              aria-label="Bottoms"
+            >
+              {BOTTOMS.map((b) => (
+                <option key={b} value={b}>
+                  {pretty(b.toUpperCase())}
+                </option>
+              ))}
+            </Select>
+            <Colour label="Bottoms" value={now.pants} onChange={(pants) => set({ pants })} />
+            <Colour
+              label={now.bottom === 'skirt' ? 'Tights' : 'Socks'}
+              value={now.socks}
+              onChange={(socks) => set({ socks })}
+            />
+            <Colour label="Shoes" value={now.shoes} onChange={(shoes) => set({ shoes })} />
+          </div>
+        </div>
+
+        <div className={group}>
+          <p className={heading}>Accessories</p>
+          <div className={row}>
+            {check('Glasses', !!now.glasses, (glasses) => set({ glasses }))}
+            {now.glasses && (
+              <Colour
+                label="Frames"
+                value={now.glasses}
+                onChange={(glassesColor) => set({ glassesColor })}
+              />
+            )}
+            {now.hairStyle !== 'hijab' &&
+              check('Earrings', !!now.earrings, (earrings) => set({ earrings }))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Ready-made colours to click, plus a picker for any other colour. */
+function Swatches({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: readonly string[];
+  value: string;
+  onChange: (v: string) => void;
+}): ReactElement {
+  return (
+    <div className="mt-3">
+      <p className="mb-1 text-sm text-slate-700">{label}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        {options.map((c) => (
+          <button
+            key={c}
+            type="button"
+            aria-label={`${label} ${c}`}
+            aria-pressed={value.toLowerCase() === c.toLowerCase()}
+            onClick={() => onChange(c)}
+            className={`h-7 w-7 rounded-full border ${
+              value.toLowerCase() === c.toLowerCase()
+                ? 'border-brand-600 ring-2 ring-brand-200'
+                : 'border-slate-300'
+            }`}
+            style={{ background: c }}
+          />
+        ))}
+        <Colour label="Other" value={value} onChange={onChange} />
+      </div>
+    </div>
+  );
+}
+
 /** The 20 ready-drawn characters, plus "build your own" from the look settings. */
 function CharacterPicker({
   value,
@@ -627,7 +820,7 @@ function CharacterPicker({
                 name: c.name,
                 energy: 1,
                 themeColor: form.themeColor,
-                appearance: { ...form.appearance, character: c.id },
+                appearance: { ...form.appearance, character: c.id, look: undefined },
               }}
               still
               portrait

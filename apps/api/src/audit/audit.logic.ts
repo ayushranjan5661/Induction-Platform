@@ -159,6 +159,14 @@ export function summarize(
       return `Reset the password and invitation link of ${who}`;
     case 'candidate.set-active':
       return `${active ? 'Unblocked' : 'Blocked'} ${who}`;
+    case 'candidate.set-access': {
+      const parts = [
+        details.induction === false ? 'induction session restricted' : 'induction session allowed',
+        details.policyChat === false ? 'policy chatbot restricted' : 'policy chatbot allowed',
+        details.allModulesUnlocked === true ? 'all modules unlocked' : 'modules in order',
+      ];
+      return `Changed the access of ${who}: ${parts.join(', ')}`;
+    }
     case 'content.resetToDefault':
       return 'Reset all induction content to the default';
     case 'agent.control':

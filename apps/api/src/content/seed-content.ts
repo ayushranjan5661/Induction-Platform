@@ -19,7 +19,12 @@ export type AvatarKey =
   | 'policies'
   | 'compliance'
   | 'business'
-  | 'closing';
+  | 'closing'
+  | 'repCloud'
+  | 'repData'
+  | 'repMba'
+  | 'repAi'
+  | 'repBps';
 
 export interface AvatarDef {
   key: AvatarKey;
@@ -313,6 +318,149 @@ export const AVATARS: AvatarDef[] = [
     exitGesture: 'WAVE',
     energy: 1.1,
   },
+
+  /* Business-unit representatives: each presents their own unit in Module 6 (BUSINESS_UNITS.rep).
+     Unit leaders are generic cartoon characters, never likenesses (no `realistic`). */
+  {
+    key: 'repCloud',
+    name: 'Selva Pandian',
+    title: 'Cloud Practice',
+    appearance: {
+      character: '08-liam',
+      skin: '#A8714A',
+      hair: '#1E1814',
+      hairStyle: 'short',
+      top: 'shirt',
+      outfit: '#0E7490',
+      shirt: '#ECFEFF',
+      glasses: true,
+      beard: false,
+      earrings: false,
+    },
+    voiceGender: 'male',
+    voiceLang: 'en-IN',
+    voicePitch: 0.95,
+    voiceRate: 1,
+    themeColor: '#0E7490',
+    personalityNotes:
+      'Thoughtful practice leader. Talks about people first, technology second; calm, open gestures.',
+    defaultEmotion: 'FRIENDLY',
+    entryGesture: 'WAVE',
+    exitGesture: 'THUMBS_UP',
+    energy: 0.95,
+  },
+  {
+    key: 'repData',
+    name: 'Kumar Vellore',
+    title: 'Data, Analytics & Enterprise Intelligence',
+    appearance: {
+      character: '04-kofi',
+      skin: '#8D5A3B',
+      hair: '#2A2A2A',
+      hairStyle: 'sidePart',
+      top: 'sweater',
+      outfit: '#1E3A8A',
+      shirt: '#F1F5F9',
+      glasses: false,
+      beard: true,
+      earrings: false,
+    },
+    voiceGender: 'male',
+    voiceLang: 'en-IN',
+    voicePitch: 0.9,
+    voiceRate: 0.98,
+    themeColor: '#1D4ED8',
+    personalityNotes:
+      'Data-minded and precise. Counts ideas off on the fingers, steady and confident tone.',
+    defaultEmotion: 'PROUD',
+    entryGesture: 'NOD',
+    exitGesture: 'OPEN_ARMS',
+    energy: 0.9,
+  },
+  {
+    key: 'repMba',
+    name: 'Neha',
+    title: 'Microsoft Business Applications',
+    appearance: {
+      character: '09-sofia',
+      skin: '#C99169',
+      hair: '#2B1B12',
+      hairStyle: 'long',
+      top: 'jacket',
+      bottom: 'trousers',
+      outfit: '#0F766E',
+      shirt: '#F0FDFA',
+      glasses: false,
+      beard: false,
+      earrings: true,
+    },
+    voiceGender: 'female',
+    voiceLang: 'en-IN',
+    voicePitch: 1.05,
+    voiceRate: 1,
+    themeColor: '#0F766E',
+    personalityNotes: 'Practical consultant. Clear, upbeat and to the point.',
+    defaultEmotion: 'FRIENDLY',
+    entryGesture: 'WAVE',
+    exitGesture: 'THUMBS_UP',
+    energy: 1,
+  },
+  {
+    key: 'repAi',
+    name: 'Gana',
+    title: 'AI COE',
+    appearance: {
+      character: '10-ethan',
+      skin: '#B57A50',
+      hair: '#16110D',
+      hairStyle: 'short',
+      top: 'polo',
+      outfit: '#6D28D9',
+      shirt: '#F5F3FF',
+      glasses: true,
+      beard: false,
+      earrings: false,
+    },
+    voiceGender: 'male',
+    voiceLang: 'en-IN',
+    voicePitch: 1.02,
+    voiceRate: 1.05,
+    themeColor: '#7C3AED',
+    personalityNotes:
+      'Energetic AI enthusiast. Animated, curious, loves showing what AI can do in practice.',
+    defaultEmotion: 'EXCITED',
+    entryGesture: 'WAVE',
+    exitGesture: 'OPEN_ARMS',
+    energy: 1.2,
+  },
+  {
+    key: 'repBps',
+    name: 'Madhavi Parimelazhagan',
+    title: 'Business Process Services',
+    appearance: {
+      character: '19-chloe',
+      skin: '#A86B43',
+      hair: '#120D0A',
+      hairStyle: 'bun',
+      top: 'sweater',
+      bottom: 'trousers',
+      outfit: '#9D174D',
+      shirt: '#FDF2F8',
+      glasses: false,
+      beard: false,
+      earrings: true,
+    },
+    voiceGender: 'female',
+    voiceLang: 'en-IN',
+    voicePitch: 1,
+    voiceRate: 0.97,
+    themeColor: '#BE185D',
+    personalityNotes: 'Warm and organised operations leader. Measured pace, reassuring tone.',
+    defaultEmotion: 'FRIENDLY',
+    entryGesture: 'NOD',
+    exitGesture: 'HAND_ON_HEART',
+    energy: 0.9,
+  },
 ];
 
 /** Reusable praise lines; each avatar gets three, rotated. */
@@ -326,39 +474,52 @@ export const PRAISE_LINES: readonly Seg[] = [
 /** Lead-in an avatar speaks before any question pops up. */
 export const QUESTION_LEAD_IN: Seg = ['Quick check before we move on.', 'ENCOURAGING', 'THINK'];
 
-/** Delivery teams, taken from the practices and services on levelshift.com. Confirm with HR. */
-export const BUSINESS_UNITS = [
+/**
+ * Delivery teams, taken from the practices and services on levelshift.com. Confirm with HR.
+ * `rep` is the unit's representative: they present the unit's `bu-<slug>` step in Module 6.
+ */
+export const BUSINESS_UNITS: readonly {
+  slug: string;
+  name: string;
+  description: string;
+  rep: AvatarKey;
+}[] = [
   {
     slug: 'cloud-practice',
     name: 'Cloud Practice',
     description:
       'Led by Selva Pandian. Cloud, data, AI and analytics, including enterprise-scale Salesforce implementations (Agentforce, Data Cloud, Field Service).',
+    rep: 'repCloud',
   },
   {
     slug: 'data-analytics-ei',
     name: 'Data, Analytics & Enterprise Intelligence',
     description:
       'Led by Kumar Vellore. Data modernization, enterprise integration (Boomi, MuleSoft, Workato, Azure) and DevOps and test data management.',
+    rep: 'repData',
   },
   {
     slug: 'microsoft-business-applications',
     name: 'Microsoft Business Applications',
     description:
       'Dynamics 365 ERP and CRM: advisory, migration, custom development and support. Grew out of DemandDynamics.',
+    rep: 'repMba',
   },
   {
     slug: 'ai-transformation',
-    name: 'Enterprise AI',
+    name: 'AI COE',
     description:
       'Moves AI from pilot to production: AI strategy, architecture, governance, development and adoption, backed by 150+ pre-built agents.',
+    rep: 'repAi',
   },
   {
     slug: 'business-process-services',
     name: 'Business Process Services',
     description:
       'Led by Madhavi Parimelazhagan. AI and ML workflows with human review: medical records, leases, financial data, data management and contracts.',
+    rep: 'repBps',
   },
-] as const;
+];
 
 export const MODULES: ModuleDef[] = [
   /* ---------------------------------------------------------------- */
@@ -2157,12 +2318,12 @@ export const MODULES: ModuleDef[] = [
             'WAVE',
           ],
           [
-            'We will visit five areas: the Cloud Practice; Data, Analytics and Enterprise Intelligence; Microsoft Business Applications; Enterprise AI; and Business Process Services.',
+            'We have five areas: the Cloud Practice; Data, Analytics and Enterprise Intelligence; Microsoft Business Applications; the AI COE; and Business Process Services.',
             'FRIENDLY',
             'COUNT_THREE',
           ],
           [
-            "We'll start with your own unit, then visit the others, so you get the full picture.",
+            "Each unit's own representative will come and tell you about themselves and their work. Your own unit goes first!",
             'CHEERFUL',
             'POINT_RIGHT',
           ],
@@ -2173,21 +2334,23 @@ export const MODULES: ModuleDef[] = [
         title: 'Cloud Practice',
         topic: 'bu-cloud-practice',
         emotion: 'FRIENDLY',
+        avatar: 'repCloud',
         segs: [
+          ["Hello! I'm Selva Pandian, and I lead our Cloud Practice.", 'FRIENDLY', 'WAVE'],
           [
-            'The Cloud Practice is led by Selva Pandian. It helps organizations use cloud, data, AI and analytics to solve complex business problems.',
+            'We help organizations use cloud, data, AI and analytics to solve complex business problems.',
             'FRIENDLY',
-            'POINT_LEFT',
+            'OPEN_ARMS',
           ],
           [
-            'Its work includes enterprise-scale Salesforce implementations, with Agentforce, Data Cloud and Field Service, building on our DemandBlue heritage as a Salesforce Summit Partner.',
+            'Our work includes enterprise-scale Salesforce implementations, with Agentforce, Data Cloud and Field Service, building on our DemandBlue heritage as a Salesforce Summit Partner.',
             'NEUTRAL',
             'SHOW_FRONT',
           ],
           [
-            'Selva was a founding member of our On Demand Services model, and he believes technology works best when it is designed with people in mind.',
+            'I was a founding member of our On Demand Services model, and I believe technology works best when it is designed with people in mind.',
             'PROUD',
-            'THUMBS_UP',
+            'HAND_ON_HEART',
           ],
         ],
       },
@@ -2196,20 +2359,26 @@ export const MODULES: ModuleDef[] = [
         title: 'Data, Analytics & Enterprise Intelligence',
         topic: 'bu-data-analytics-ei',
         emotion: 'FRIENDLY',
+        avatar: 'repData',
         segs: [
           [
-            'Data, Analytics and Enterprise Intelligence is led by Kumar Vellore, who believes the future belongs to organizations that combine data, AI and human judgment.',
+            "Hi, I'm Kumar Vellore, and I lead Data, Analytics and Enterprise Intelligence.",
             'FRIENDLY',
-            'POINT_RIGHT',
+            'WAVE',
           ],
           [
-            'The team modernizes data platforms with our LevelShift Data Modernization Framework, and connects systems through enterprise integration on Boomi, MuleSoft, Workato and Azure.',
+            'I believe the future belongs to organizations that combine data, AI and human judgment.',
+            'HOPEFUL',
+            'OPEN_ARMS',
+          ],
+          [
+            'My team modernizes data platforms with our LevelShift Data Modernization Framework, and connects systems through enterprise integration on Boomi, MuleSoft, Workato and Azure.',
             'NEUTRAL',
             'COUNT_TWO',
           ],
           [
-            'It also covers DevOps and Test Data Management with Perforce Delphix. We are a Microsoft Fabric Featured Partner and a strategic Databricks partner.',
-            'NEUTRAL',
+            'We also cover DevOps and Test Data Management with Perforce Delphix. We are a Microsoft Fabric Featured Partner and a strategic Databricks partner.',
+            'PROUD',
             'SHOW_FRONT',
           ],
         ],
@@ -2219,33 +2388,37 @@ export const MODULES: ModuleDef[] = [
         title: 'Microsoft Business Applications',
         topic: 'bu-microsoft-business-applications',
         emotion: 'FRIENDLY',
+        avatar: 'repMba',
         segs: [
+          ["Hi, I'm Neha, from our Microsoft Business Applications team.", 'FRIENDLY', 'WAVE'],
           [
-            'Our Microsoft Business Applications team grew out of DemandDynamics, which took us into Microsoft in 2020.',
+            'Our team grew out of DemandDynamics, which took us into Microsoft in 2020.',
             'FRIENDLY',
             'POINT_LEFT',
           ],
           [
-            'It works with Dynamics 365 for ERP and CRM, covering advisory, migration, custom development and support. We are a Microsoft Solutions Partner.',
-            'NEUTRAL',
+            'We work with Dynamics 365 for ERP and CRM, covering advisory, migration, custom development and support. We are a Microsoft Solutions Partner.',
+            'PROUD',
             'SHOW_FRONT',
           ],
         ],
       },
       {
         type: 'VIDEO',
-        title: 'Enterprise AI',
+        title: 'AI COE',
         topic: 'bu-ai-transformation',
         emotion: 'EXCITED',
+        avatar: 'repAi',
         segs: [
-          ['And Enterprise AI runs through everything we do.', 'EXCITED', 'OPEN_ARMS'],
+          ["Hey there, I'm Gana from the AI COE, our AI Center of Excellence!", 'EXCITED', 'WAVE'],
+          ['AI runs through everything we do at LevelShift.', 'EXCITED', 'OPEN_ARMS'],
           [
-            'The team helps customers move AI from pilot to production, across six disciplines: AI strategy, AI architecture, data governance for AI, data and platform engineering, AI development, and change management and adoption.',
+            'We help customers move AI from pilot to production, across six disciplines: AI strategy, AI architecture, data governance for AI, data and platform engineering, AI development, and change management and adoption.',
             'NEUTRAL',
             'COUNT_THREE',
           ],
           [
-            'Its AI Center of Excellence offers more than one hundred and fifty pre-built agents, so customers can get value quickly.',
+            'We offer more than one hundred and fifty pre-built agents, so customers can get value quickly.',
             'PROUD',
             'SHOW_FRONT',
           ],
@@ -2256,16 +2429,22 @@ export const MODULES: ModuleDef[] = [
         title: 'Business Process Services',
         topic: 'bu-business-process-services',
         emotion: 'FRIENDLY',
+        avatar: 'repBps',
         segs: [
           [
-            'Business Process Services is led by Madhavi Parimelazhagan, our Director of KPO Operations.',
+            "Hello, I'm Madhavi Parimelazhagan, our Director of KPO Operations, and I lead Business Process Services.",
             'FRIENDLY',
-            'POINT_RIGHT',
+            'WAVE',
           ],
           [
-            'The team combines AI and machine learning workflows with human review, for medical record review, lease management, financial data processing, data management and contract management.',
+            'My team combines AI and machine learning workflows with human review, for medical record review, lease management, financial data processing, data management and contract management.',
             'NEUTRAL',
             'COUNT_THREE',
+          ],
+          [
+            'The technology does the heavy lifting, and our people make sure every result is right.',
+            'PROUD',
+            'THUMBS_UP',
           ],
         ],
       },
@@ -2276,7 +2455,7 @@ export const MODULES: ModuleDef[] = [
         emotion: 'FRIENDLY',
         segs: [
           [
-            'No unit works alone. A typical customer project brings consultants, architects, engineers and delivery teams together around one customer goal.',
+            'Thank you, everyone! As you heard, no unit works alone. A typical customer project brings consultants, architects, engineers and delivery teams together around one customer goal.',
             'FRIENDLY',
             'OPEN_ARMS',
           ],
@@ -2321,7 +2500,7 @@ export const MODULES: ModuleDef[] = [
           'Microsoft Business Applications',
           'Cloud Practice',
           'Data, Analytics & Enterprise Intelligence',
-          'Enterprise AI',
+          'AI COE',
         ],
         hint: 'The product is made by the company the team is named after.',
         explanation:
@@ -2345,7 +2524,7 @@ export const MODULES: ModuleDef[] = [
         text: 'Which team handles medical record review and lease management?',
         options: [
           'Business Process Services',
-          'Enterprise AI',
+          'AI COE',
           'Cloud Practice',
           'Microsoft Business Applications',
         ],

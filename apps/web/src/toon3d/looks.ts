@@ -3,38 +3,18 @@
  * matching 3D look (hair, clothes and colours taken from its drawing); a presenter built
  * from the appearance fields is mapped from those fields.
  */
-import type { AvatarAppearance, CharacterId, HairStyle } from '@induction/shared';
+import type {
+  AvatarAppearance,
+  AvatarLook,
+  CharacterId,
+  HairStyle,
+  LOOK_HAIR_STYLES,
+  LOOK_TOPS,
+} from '@induction/shared';
 
-export type ToonHair =
-  | 'spikes'
-  | 'short'
-  | 'sidePart'
-  | 'bob'
-  | 'long'
-  | 'ponytail'
-  | 'buns'
-  | 'bun'
-  | 'braids'
-  | 'afro'
-  | 'curly'
-  | 'buzz'
-  | 'mohawk'
-  | 'hijab'
-  | 'cap'
-  | 'beanie'
-  | 'bald';
+export type ToonHair = (typeof LOOK_HAIR_STYLES)[number];
 
-export type ToonTop =
-  | 'jacket'
-  | 'shirt'
-  | 'pullover'
-  | 'sweater'
-  | 'polo'
-  | 'tee'
-  | 'turtleneck'
-  | 'buttonUp'
-  | 'vest'
-  | 'cardigan';
+export type ToonTop = (typeof LOOK_TOPS)[number];
 
 /** Tops with short sleeves (bare forearms and lower upper arms). */
 export const SHORT_SLEEVES: ReadonlySet<ToonTop> = new Set(['polo', 'tee']);
@@ -411,8 +391,100 @@ const HAIR_FROM_STYLE: Record<HairStyle, ToonHair> = {
   bald: 'bald',
 };
 
-/** The 3D look for a presenter: its character's, or one built from the appearance fields. */
+/** Tops that can have a hood, a tie, and a visible shirt or tee underneath. */
+export const HOODED: ReadonlySet<ToonTop> = new Set(['jacket', 'pullover']);
+export const TIED: ReadonlySet<ToonTop> = new Set(['buttonUp', 'vest']);
+export const LAYERED: ReadonlySet<ToonTop> = new Set([
+  'jacket',
+  'shirt',
+  'sweater',
+  'vest',
+  'cardigan',
+]);
+/** Headwear and crests coloured by `accent`. */
+export const ACCENTED: ReadonlySet<ToonHair> = new Set(['hijab', 'cap', 'beanie', 'mohawk']);
+/** Tops whose cuffs and hem band are a darker knit of the same colour. */
+const RIBBED: ReadonlySet<ToonTop> = new Set([
+  'jacket',
+  'pullover',
+  'sweater',
+  'turtleneck',
+  'vest',
+  'cardigan',
+]);
+
+/** A hex colour made darker (`k` below 1) in sRGB. */
+export function darken(hex: string, k: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const c = (shift: number) =>
+    Math.max(0, Math.min(255, Math.round(((n >> shift) & 255) * k)))
+      .toString(16)
+      .padStart(2, '0');
+  return `#${c(16)}${c(8)}${c(0)}`.toUpperCase();
+}
+
+/** Whether a hex colour is close to white. */
+function light(hex: string): boolean {
+  const n = parseInt(hex.slice(1), 16);
+  return (((n >> 16) & 255) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114) / 255 > 0.82;
+}
+
+/**
+ * A look with the admin's own changes applied (spec v1.16). Parts that only some garments or
+ * figures have are dropped when they no longer fit: a hood off a jacket or pullover, a tie
+ * off a button-up or vest, a beard on a feminine figure. Changing the top or its colour also
+ * re-derives the trim, drops two-tone sleeves and keeps the shirt underneath distinct.
+ */
+export function customise(base: ToonLook, o: AvatarLook | undefined): ToonLook {
+  if (!o || Object.keys(o).length === 0) return base;
+  const figure = o.figure ?? base.figure;
+  const top = o.top ?? base.top;
+  const outfit = o.outfit ?? base.outfit;
+  const recut = top !== base.top || outfit.toLowerCase() !== base.outfit.toLowerCase();
+  const layered = LAYERED.has(top);
+  // the shirt underneath must not vanish into the top: white, or pale blue under a pale top
+  const under = light(outfit) ? '#A9C7EA' : W;
+  const same = (c: string) => c.toLowerCase() === outfit.toLowerCase();
+  const baseInner =
+    same(base.inner) || base.inner.toLowerCase() === base.outfit.toLowerCase() ? under : base.inner;
+  return {
+    ...base,
+    figure,
+    build: o.build ?? base.build,
+    skin: o.skin ?? base.skin,
+    eyes: o.eyes ?? base.eyes,
+    hair: o.hair ?? base.hair,
+    hairStyle: o.hairStyle ?? base.hairStyle,
+    accent: o.accent ?? base.accent,
+    beard: figure === 'masculine' && (o.beard ?? !!base.beard),
+    freckles: o.freckles ?? !!base.freckles,
+    top,
+    outfit,
+    trim: recut ? (RIBBED.has(top) ? darken(outfit, 0.82) : outfit) : base.trim,
+    sleeves: recut ? undefined : base.sleeves,
+    inner: o.inner ?? (recut ? (layered ? baseInner : outfit) : base.inner),
+    hood: HOODED.has(top) && (o.hood ?? base.hood),
+    tie: TIED.has(top) && (o.tie ?? !!base.tie) ? (o.tieColor ?? base.tie ?? '#24305E') : undefined,
+    bottom: o.bottom ?? base.bottom,
+    pants: o.pants ?? base.pants,
+    socks: o.socks ?? base.socks,
+    shoes: o.shoes ?? base.shoes,
+    glasses:
+      (o.glasses ?? !!base.glasses) ? (o.glassesColor ?? base.glasses ?? '#2A2A2A') : undefined,
+    earrings: (o.earrings ?? !!base.earrings) ? (base.earrings ?? '#E0B43A') : undefined,
+  };
+}
+
+/**
+ * The 3D look for a presenter: its character's, or one built from the appearance fields, with
+ * the presenter's own changes (`appearance.look`) on top.
+ */
 export function lookFor(a: AvatarAppearance): ToonLook {
+  return customise(baseLookFor(a), a.look);
+}
+
+/** The look before the presenter's own changes. */
+export function baseLookFor(a: AvatarAppearance): ToonLook {
   if (a.character) return CHARACTER_LOOKS[a.character];
   const TOP: Record<AvatarAppearance['top'], ToonTop> = {
     polo: 'polo',

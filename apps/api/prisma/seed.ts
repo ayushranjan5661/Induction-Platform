@@ -149,10 +149,14 @@ async function seedContent(avatarIds: Map<AvatarKey, string>): Promise<void> {
   }
 }
 
-async function seedUsers(): Promise<string[]> {
+async function seedUsers(avatarIds: Map<AvatarKey, string>): Promise<string[]> {
   const units = [];
-  for (const [index, unit] of BUSINESS_UNITS.entries()) {
-    units.push(await prisma.businessUnit.create({ data: { ...unit, order: index + 1 } }));
+  for (const [index, { rep, ...unit }] of BUSINESS_UNITS.entries()) {
+    units.push(
+      await prisma.businessUnit.create({
+        data: { ...unit, order: index + 1, representativeAvatarId: avatarIds.get(rep) ?? null },
+      }),
+    );
   }
 
   // Optional: give every seeded account this password. Without it the demo
@@ -330,7 +334,7 @@ async function main(): Promise<void> {
   await clearDatabase();
   const avatarIds = await seedAvatars();
   await seedContent(avatarIds);
-  const learnerIds = await seedUsers();
+  const learnerIds = await seedUsers(avatarIds);
   await seedProgress(learnerIds);
 
   const [modules, steps, questions, avatars, users, attempts] = await Promise.all([

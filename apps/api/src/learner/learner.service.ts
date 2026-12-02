@@ -9,6 +9,7 @@ import {
   FEEDBACK_EXPRESSION,
   type AttemptResponseDto,
   type AvatarDto,
+  type CandidateAccess,
   type CertificateDto,
   type Clip,
   type FeedbackInput,
@@ -31,7 +32,13 @@ import {
   type CheckpointEvidence,
 } from '../agents/session.logic';
 import { PrismaService } from '../prisma/prisma.service';
-import { advance, orderStepsForUser, resolvePosition, type Position } from './progress.logic';
+import {
+  advance,
+  openDecision,
+  orderStepsForUser,
+  resolvePosition,
+  type Position,
+} from './progress.logic';
 import {
   assignQuestion,
   evaluateAttempt,
@@ -95,6 +102,30 @@ export class LearnerService {
     return { modules, enrollment, completed, position };
   }
 
+  /** What HR lets this candidate use (spec v1.17). */
+  private async access(userId: string): Promise<CandidateAccess> {
+    const u = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { inductionAccess: true, policyChatAccess: true, modulesUnlocked: true },
+    });
+    return {
+      induction: u?.inductionAccess ?? false,
+      policyChat: u?.policyChatAccess ?? false,
+      allModulesUnlocked: u?.modulesUnlocked ?? false,
+    };
+  }
+
+  /** Refuses a candidate whose induction session HR has restricted. */
+  private async requireInduction(userId: string): Promise<CandidateAccess> {
+    const access = await this.access(userId);
+    if (!access.induction) {
+      throw new ForbiddenException(
+        'Your induction session is not open at the moment. Please contact HR.',
+      );
+    }
+    return access;
+  }
+
   private toPositionDto(state: LearnerState): PositionDto {
     return {
       status: state.enrollment.status,
@@ -122,7 +153,7 @@ export class LearnerService {
   /* ---------------------------------------------------------------- */
 
   async getInduction(user: AuthUser): Promise<InductionDto> {
-    const state = await this.loadState(user);
+    const [state, access] = await Promise.all([this.loadState(user), this.access(user.id)]);
     const avatars: Record<string, AvatarDto> = {};
     // SP4 routing: unit representatives and conversation speakers are presenters too.
     const { reps } = await this.session.routing();
@@ -144,6 +175,7 @@ export class LearnerService {
     const started = state.enrollment.status !== 'NOT_STARTED';
     return {
       firstName: user.firstName,
+      access,
       position: this.toPositionDto(state),
       avatars,
       modules: state.modules.map((mod) => ({
@@ -164,7 +196,55 @@ export class LearnerService {
     };
   }
 
+  /**
+   * Makes an unfinished module the learner's current one, so modules can be taken in any
+   * order. Only when HR unlocked all modules for this candidate; the module left behind starts
+   * again from its first step when the learner returns to it.
+   */
+  async openModule(user: AuthUser, moduleId: string): Promise<PositionDto> {
+    const access = await this.requireInduction(user.id);
+    const state = await this.loadState(user);
+    const mod = state.modules.find((m) => m.id === moduleId);
+    const first = mod?.steps[0];
+    if (!mod || !first) throw new NotFoundException('Module not found');
+    const decision = openDecision(
+      mod.id,
+      state.position,
+      state.completed,
+      access.allModulesUnlocked,
+    );
+    if (decision === 'locked') {
+      throw new ForbiddenException('This module unlocks after you finish the one before it');
+    }
+    if (decision !== 'switch' || state.enrollment.status === 'COMPLETED') {
+      return this.toPositionDto(state);
+    }
+    const started = state.enrollment.status !== 'NOT_STARTED';
+    await this.prisma.$transaction([
+      this.prisma.enrollment.update({
+        where: { userId: user.id },
+        data: { currentModuleId: mod.id, currentStepId: first.id },
+      }),
+      // Before the first module is opened, `getSteps` starts the induction and its progress row.
+      ...(started
+        ? [
+            this.prisma.moduleProgress.upsert({
+              where: { userId_moduleId: { userId: user.id, moduleId: mod.id } },
+              update: {},
+              create: { userId: user.id, moduleId: mod.id, status: 'IN_PROGRESS' },
+            }),
+          ]
+        : []),
+    ]);
+    return {
+      status: state.enrollment.status,
+      currentModuleId: mod.id,
+      currentStepId: first.id,
+    };
+  }
+
   async getSteps(user: AuthUser, moduleId: string): Promise<StepDto[]> {
+    await this.requireInduction(user.id);
     const state = await this.loadState(user);
     const mod = state.modules.find((m) => m.id === moduleId);
     if (!mod) throw new NotFoundException('Module not found');
@@ -229,6 +309,7 @@ export class LearnerService {
   /* ---------------------------------------------------------------- */
 
   async completeStep(user: AuthUser, stepId: string): Promise<PositionDto> {
+    await this.requireInduction(user.id);
     const state = await this.loadState(user);
 
     // Replaying a finished module never changes progress.
@@ -398,6 +479,7 @@ export class LearnerService {
 
   /** The question chosen for this learner. Null when the pool is empty. */
   async getQuestion(user: AuthUser, stepId: string): Promise<QuestionDto | null> {
+    await this.requireInduction(user.id);
     const state = await this.loadState(user);
     const { step } = this.requireCurrentStep(state, stepId);
     if (step.type !== 'QUESTION') throw new BadRequestException('This step has no question');
@@ -450,6 +532,7 @@ export class LearnerService {
     questionId: string,
     optionId: string,
   ): Promise<AttemptResponseDto> {
+    await this.requireInduction(user.id);
     const assignment = await this.prisma.userQuestion.findFirst({
       where: { userId: user.id, questionId },
     });
@@ -540,6 +623,7 @@ export class LearnerService {
   /* ---------------------------------------------------------------- */
 
   async acknowledge(user: AuthUser, moduleId: string, topic: string): Promise<{ ok: true }> {
+    await this.requireInduction(user.id);
     const state = await this.loadState(user);
     const mod = state.modules.find((m) => m.id === moduleId);
     const step = mod?.steps.find((s) => s.type === 'ACKNOWLEDGMENT' && s.topic === topic);

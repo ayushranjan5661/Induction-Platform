@@ -4,6 +4,8 @@ import {
   cheekLift,
   CLOSED_MOUTH,
   jawDrop,
+  LIDS,
+  lipHeights,
   MOUTH_PITCH,
   mouthRows,
   type MouthState,
@@ -72,5 +74,30 @@ describe('3D mouth shape', () => {
     expect(jawDrop(2)).toBe(jawDrop(1));
     expect(cheekLift(0.5)).toBe(0);
     expect(cheekLift(1)).toBeGreaterThan(0);
+  });
+
+  it('lips: a bow in the upper lip, a fuller lower lip, nothing at the corners', () => {
+    const rest = { open: 0, wide: 0, round: 0 };
+    const mid = lipHeights(0, rest);
+    // the upper lip dips in the middle between two peaks
+    expect(lipHeights(0.3, rest).upper).toBeGreaterThan(mid.upper);
+    expect(lipHeights(-0.3, rest).upper).toBeCloseTo(lipHeights(0.3, rest).upper);
+    expect(mid.lower).toBeGreaterThan(mid.upper);
+    expect(lipHeights(1, rest).upper).toBe(0);
+    expect(lipHeights(-1, rest).lower).toBe(0);
+  });
+
+  it('lips thin as the mouth opens or spreads, fill out when rounded or fuller', () => {
+    const rest = lipHeights(0, { open: 0, wide: 0, round: 0 });
+    expect(lipHeights(0, { open: 1, wide: 0, round: 0 }).lower).toBeLessThan(rest.lower);
+    expect(lipHeights(0, { open: 0, wide: 1, round: 0 }).upper).toBeLessThan(rest.upper);
+    expect(lipHeights(0, { open: 0, wide: 0, round: 1 }).lower).toBeGreaterThan(rest.lower);
+    expect(lipHeights(0, { open: 0, wide: 0, round: 0 }, 1.3).upper).toBeCloseTo(rest.upper * 1.3);
+  });
+
+  it('resting lids leave the eye open; a blink turns the upper lid right down', () => {
+    expect(LIDS.open).toBeLessThan(0);
+    expect(LIDS.shut).toBeGreaterThan(1.2);
+    expect(LIDS.low).toBeLessThan(0.1);
   });
 });

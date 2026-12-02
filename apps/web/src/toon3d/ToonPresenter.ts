@@ -18,7 +18,7 @@ import {
   type VisemeKey,
 } from '../character/visemes';
 import { buildToon, type ToonRig } from './build';
-import { cheekLift } from './face.logic';
+import { cheekLift, LIDS } from './face.logic';
 import { FIGURE_MOTION, type FigureMotion } from './figure.logic';
 import {
   approach,
@@ -57,8 +57,6 @@ import {
 } from './poses.logic';
 
 const V3 = THREE.Vector3;
-const LID_OPEN = -0.22;
-const LID_SHUT = 1.42;
 /**
  * Camera framing for presenting: the whole figure, with the floor `floor` (4%) of the box above
  * its bottom (the player's contact shadow sits there) and the top of the frame at `high` metres,
@@ -159,6 +157,8 @@ export class ToonPresenter {
   private readonly nod: Spring = { x: 0, v: 0 };
   private look = 0;
   private glance = { x: 0, y: 0, until: 0, next: 3 };
+  private micro = { x: 0, y: 0, next: 0.5 };
+  private cheek = 0;
   private blinkAt = 1.5;
   private blinkT = -1;
   private time = 0;
@@ -728,7 +728,10 @@ export class ToonPresenter {
       // a curl bends the knuckle and the middle joint together (more at the middle joint),
       // so the fingers fold in a soft arc; the pinky's middle joint follows the ring finger
       for (let j = 0; j < 4; j += 1) {
-        const c = pose.curl[Math.min(j, 2)]!;
+        // resting fingers are never frozen: each drifts a touch on its own slow rhythm
+        const c =
+          pose.curl[Math.min(j, 2)]! +
+          (this.reduced ? 0 : 0.035 * Math.sin(this.time * (0.7 + 0.13 * j) + i * 2.1 + j));
         if (j < 3) a.fingers[j]!.rotation.set(0, 0, -a.sd * c * 0.55);
         a.tips[j]!.rotation.set(0, 0, -a.sd * c * 0.6);
       }
@@ -756,14 +759,25 @@ export class ToonPresenter {
     const toCam = wrapA(camAng - this.yaw);
     const lookT = this.target ? clamp(toCam * 0.35, -0.5, 0.5) : clamp(toCam * 0.6, -0.6, 0.6);
     this.look = damp(this.look, lookT + clamp(this.turn * 0.15, -0.3, 0.3), 5, dt);
+    // a living head is never perfectly still: a slow drift, livelier while speaking
+    const live = (this.reduced ? 0 : 1) * (this.talking ? 1 : 0.45);
+    const t = this.time;
+    const driftP = live * (0.012 * Math.sin(t * 0.83 + 1.3) + 0.008 * Math.sin(t * 1.9));
+    const driftY = live * (0.02 * Math.sin(t * 0.61) + 0.012 * Math.sin(t * 1.37 + 2.1));
+    const driftR = live * 0.01 * Math.sin(t * 0.47 + 0.6);
     rig.headPivot.rotation.set(
       -this.lean.x * 0.8 +
         0.02 * w * Math.sin(4 * Math.PI * (ph - 0.12)) +
         fc.headPitch +
         head.pitch +
-        0.07 * this.nod.x,
-      0.5 * this.pelvisYaw.x + this.look + head.yaw,
-      -(0.4 * roll + this.sideLean.x) * 0.8 + fc.headRoll + head.roll + ms.headTilt * (1 - w),
+        0.07 * this.nod.x +
+        driftP,
+      0.5 * this.pelvisYaw.x + this.look + head.yaw + driftY,
+      -(0.4 * roll + this.sideLean.x) * 0.8 +
+        fc.headRoll +
+        head.roll +
+        ms.headTilt * (1 - w) +
+        driftR,
       'YXZ',
     );
     this.updateEyes(dt, toCam);
@@ -840,9 +854,8 @@ export class ToonPresenter {
       tongue: m.tongue,
       tuck: m.tuck,
     });
-    // a real smile lifts the lower lids
-    const lift = cheekLift(fc.smile);
-    for (const l of this.rig.face.lowLids) l.rotation.x = 0.2 - lift;
+    // a real smile lifts the lower lids (applied with the blink in `updateEyes`)
+    this.cheek = cheekLift(fc.smile);
   }
 
   private updateEyes(dt: number, toCam: number): void {
@@ -863,22 +876,39 @@ export class ToonPresenter {
       0.013,
     );
     const gy = (away ? this.glance.y : 0) * 0.01;
+    // eyes never hold perfectly still: tiny quick shifts round the point they look at
+    if (!this.reduced && this.time > this.micro.next)
+      this.micro = {
+        x: (this.random() - 0.5) * 0.0022,
+        y: (this.random() - 0.5) * 0.0014,
+        next: this.time + 0.35 + this.random() * 0.9,
+      };
     for (const g of gaze) {
-      g.position.x = damp(g.position.x, gx, 14, dt);
-      g.position.y = damp(g.position.y, gy, 14, dt);
+      g.position.x = damp(g.position.x, gx + this.micro.x, 22, dt);
+      g.position.y = damp(g.position.y, gy + this.micro.y, 22, dt);
     }
     if (this.blinkT < 0 && this.time > this.blinkAt) this.blinkT = 0;
     let b = 0;
     if (this.blinkT >= 0) {
-      this.blinkT += dt / 0.16;
-      b = this.blinkT >= 1 ? 0 : Math.sin(Math.PI * this.blinkT);
+      this.blinkT += dt / 0.2;
+      // the lid drops fast and opens more slowly
+      b =
+        this.blinkT >= 1
+          ? 0
+          : this.blinkT < 0.32
+            ? sstep(this.blinkT / 0.32)
+            : 1 - sstep((this.blinkT - 0.32) / 0.68);
       if (this.blinkT >= 1) {
         this.blinkT = -1;
         this.blinkAt = this.time + (this.random() < 0.18 ? 0.25 : 2 + this.random() * 3.2);
       }
     }
-    const open = LID_OPEN + 0.55 * this.face.lid;
-    for (const l of lids) l.rotation.x = lerp(open, LID_SHUT, b);
+    // the upper lid follows the eye: lower when looking down, higher when looking up
+    const follow = clamp(-(gaze[0]?.position.y ?? 0) * 14, -0.08, 0.1);
+    const open = LIDS.open + 0.55 * this.face.lid + follow;
+    for (const l of lids) l.rotation.x = lerp(open, LIDS.shut, b);
+    // the lower lid rises a little to meet it in a blink, and with the cheeks in a smile
+    for (const l of this.rig.face.lowLids) l.rotation.x = LIDS.low - this.cheek - 0.12 * b;
   }
 
   private readonly bx = new V3();

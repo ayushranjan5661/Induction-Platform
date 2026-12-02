@@ -22,7 +22,9 @@ import { ZodPipe } from '../common/zod.pipe';
 import { LearnerService } from './learner.service';
 import { PolicyChatService } from './policy-chat.service';
 
-@Roles('LEARNER')
+// Candidates, and staff taking the induction or using the policy chatbot for themselves.
+// Reports count candidates only, so staff runs stay out of them.
+@Roles('LEARNER', 'ADMIN', 'HR_ADMIN', 'LEGAL_REVIEWER')
 @Controller()
 export class LearnerController {
   constructor(
@@ -38,6 +40,13 @@ export class LearnerController {
   @Get('modules/:id/steps')
   steps(@CurrentUser() user: AuthUser, @Param('id') id: string): Promise<StepDto[]> {
     return this.learner.getSteps(user, id);
+  }
+
+  /** Makes an unfinished module the current one (only when HR unlocked all modules). */
+  @Post('modules/:id/open')
+  @HttpCode(200)
+  open(@CurrentUser() user: AuthUser, @Param('id') id: string): Promise<PositionDto> {
+    return this.learner.openModule(user, id);
   }
 
   @Post('progress')

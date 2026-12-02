@@ -1,4 +1,4 @@
-import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { ForbiddenException, HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import type { PolicyChatRequest, PolicyChatResponseDto } from '@induction/shared';
 import { AiService } from '../admin/ai.controller';
 import type { AuthUser } from '../auth/auth.types';
@@ -28,6 +28,16 @@ export class PolicyChatService {
   ) {}
 
   async ask(user: AuthUser, request: PolicyChatRequest): Promise<PolicyChatResponseDto> {
+    // HR can switch the chatbot off for a candidate.
+    const access = await this.prisma.user.findUnique({
+      where: { id: user.id },
+      select: { policyChatAccess: true },
+    });
+    if (!access?.policyChatAccess) {
+      throw new ForbiddenException(
+        'The policy chatbot is not available on your account. Please contact HR.',
+      );
+    }
     if (!this.limiter.allow(user.id)) {
       throw new HttpException(
         'You are asking questions very quickly. Please wait a minute and try again.',

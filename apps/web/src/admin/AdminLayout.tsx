@@ -1,6 +1,7 @@
 import type { Role } from '@induction/shared';
 import { Suspense, type ReactElement } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
+import { Logo } from '../components/Logo';
 import { Loading, ROLE_LABEL } from '../components/ui';
 import { useLogout, useMe } from '../lib/auth';
 
@@ -8,6 +9,15 @@ interface NavItem {
   to: string;
   label: string;
 }
+
+/** Every staff member can take the induction and use the policy chatbot for themselves. */
+const MINE: NavGroup = {
+  heading: 'For me',
+  items: [
+    { to: '/induction', label: 'Induction session' },
+    { to: '/policy-chat', label: 'Policy ChatBot' },
+  ],
+};
 interface NavGroup {
   heading: string;
   items: NavItem[];
@@ -42,6 +52,7 @@ const NAV: Record<Exclude<Role, 'LEARNER'>, { title: string; groups: NavGroup[] 
           { to: '/admin/audit', label: 'Audit log' },
         ],
       },
+      MINE,
     ],
   },
   HR_ADMIN: {
@@ -49,6 +60,7 @@ const NAV: Record<Exclude<Role, 'LEARNER'>, { title: string; groups: NavGroup[] 
     groups: [
       { heading: 'Candidates', items: reports('/hr') },
       { heading: 'Access', items: [{ to: '/hr/audit', label: 'Audit log' }] },
+      MINE,
     ],
   },
   LEGAL_REVIEWER: {
@@ -62,6 +74,7 @@ const NAV: Record<Exclude<Role, 'LEARNER'>, { title: string; groups: NavGroup[] 
           { to: '/admin/governance', label: 'Governance' },
         ],
       },
+      MINE,
     ],
   },
 };
@@ -75,10 +88,10 @@ export function AdminLayout(): ReactElement {
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[15rem_1fr]">
       <aside className="flex flex-col bg-brand-900 p-4 text-white print:hidden lg:sticky lg:top-0 lg:h-screen lg:self-start lg:overflow-y-auto">
-        <p className="px-2 text-sm font-semibold uppercase tracking-widest text-blue-200">
-          LevelShift
-        </p>
-        <p className="px-2 text-lg font-semibold">{nav.title}</p>
+        <div className="px-2 pt-1">
+          <Logo className="h-5 w-auto" />
+          <p className="mt-2 text-lg font-semibold">{nav.title}</p>
+        </div>
         <nav className="mt-3">
           {nav.groups.map((group) => (
             <div key={group.heading} className="mt-3">

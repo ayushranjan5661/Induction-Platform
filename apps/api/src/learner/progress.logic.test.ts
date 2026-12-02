@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advance, orderStepsForUser, resolvePosition } from './progress.logic';
+import { advance, openDecision, orderStepsForUser, resolvePosition } from './progress.logic';
 
 const step = (id: string, order: number, topic = 'general') => ({ id, order, topic });
 
@@ -137,7 +137,31 @@ describe('advance', () => {
     });
   });
 
+  it('passes over a later module that is already finished', () => {
+    expect(advance(modules, { moduleId: 'm1', stepId: 'b' }, new Set(['m2']))).toEqual({
+      kind: 'step',
+      position: { moduleId: 'm3', stepId: 'd' },
+      completedModuleId: 'm1',
+    });
+    expect(advance(modules, { moduleId: 'm1', stepId: 'b' }, new Set(['m2', 'm3']))).toEqual({
+      kind: 'finished',
+      completedModuleId: 'm1',
+    });
+  });
+
   it('rejects a step that is not in the module', () => {
     expect(() => advance(modules, { moduleId: 'm1', stepId: 'e' })).toThrow();
+  });
+});
+
+describe('openDecision', () => {
+  const at = { moduleId: 'm2', stepId: 'c' };
+  it('continues the current module and replays a finished one', () => {
+    expect(openDecision('m2', at, new Set(['m1']), false)).toBe('current');
+    expect(openDecision('m1', at, new Set(['m1']), false)).toBe('replay');
+  });
+  it('keeps later modules locked unless HR unlocked them all', () => {
+    expect(openDecision('m3', at, new Set(['m1']), false)).toBe('locked');
+    expect(openDecision('m3', at, new Set(['m1']), true)).toBe('switch');
   });
 });

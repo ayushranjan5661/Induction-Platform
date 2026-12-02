@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type ReactElement } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Avatar } from '../avatar/Avatar';
+import { Logo } from '../components/Logo';
+import { BackToPanel } from '../components/BackToPanel';
 import { ErrorNote, Loading } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { useLogout } from '../lib/auth';
@@ -31,7 +33,7 @@ export function WelcomePage(): ReactElement {
     );
   }
 
-  const { firstName, modules, position } = induction.data;
+  const { firstName, modules, position, access } = induction.data;
   const host = modules[0]?.avatar;
   const finished = position.status === 'COMPLETED';
   const start = () => {
@@ -42,16 +44,17 @@ export function WelcomePage(): ReactElement {
   return (
     <div className="flex min-h-screen flex-col bg-gradient-to-b from-brand-900 via-blue-900 to-slate-900 text-white">
       <header className="flex items-center justify-between px-6 py-5 lg:px-12">
-        <span className="text-sm font-semibold uppercase tracking-widest text-blue-200">
-          LevelShift Induction
+        <Logo induction className="h-6 w-auto" />
+        <span className="flex items-center gap-3">
+          <BackToPanel />
+          <button
+            type="button"
+            onClick={() => void logout()}
+            className="rounded-lg bg-red-600 px-4 py-2 text-sm font-bold text-white shadow hover:bg-red-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          >
+            Sign out
+          </button>
         </span>
-        <button
-          type="button"
-          onClick={() => void logout()}
-          className="rounded-lg bg-red-600 px-4 py-2 text-sm font-bold text-white shadow hover:bg-red-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
-        >
-          Sign out
-        </button>
       </header>
 
       <main className="grid flex-1 items-center gap-8 px-6 pb-10 lg:grid-cols-2 lg:px-12">
@@ -72,18 +75,21 @@ export function WelcomePage(): ReactElement {
             <button
               type="button"
               onClick={start}
-              className="group rounded-2xl bg-white p-5 text-left text-brand-900 shadow-lg transition hover:-translate-y-0.5 hover:bg-blue-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-white/60"
+              disabled={!access.induction}
+              className="group rounded-2xl bg-white p-5 text-left text-brand-900 shadow-lg transition hover:-translate-y-0.5 hover:bg-blue-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-white/60 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:bg-white"
             >
               <span className="text-2xl" aria-hidden>
                 🎬
               </span>
               <span className="mt-2 block text-lg font-semibold">Attend induction session</span>
               <span className="mt-1 block text-sm text-slate-600">
-                {finished
-                  ? 'You have finished: view your summary'
-                  : position.status === 'IN_PROGRESS'
-                    ? 'Resume where you left off'
-                    : 'Meet our presenters, module by module'}
+                {!access.induction
+                  ? 'Not open on your account at the moment. Please contact HR.'
+                  : finished
+                    ? 'You have finished: view your summary'
+                    : position.status === 'IN_PROGRESS'
+                      ? 'Resume where you left off'
+                      : 'Meet our presenters, module by module'}
               </span>
             </button>
             <button
@@ -92,14 +98,17 @@ export function WelcomePage(): ReactElement {
                 sfx.click();
                 navigate('/policy-chat');
               }}
-              className="group rounded-2xl border border-white/30 bg-white/10 p-5 text-left text-white shadow-lg transition hover:-translate-y-0.5 hover:bg-white/20 focus:outline-none focus-visible:ring-4 focus-visible:ring-white/60"
+              disabled={!access.policyChat}
+              className="group rounded-2xl border border-white/30 bg-white/10 p-5 text-left text-white shadow-lg transition hover:-translate-y-0.5 hover:bg-white/20 focus:outline-none focus-visible:ring-4 focus-visible:ring-white/60 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:bg-white/10"
             >
               <span className="text-2xl" aria-hidden>
                 💬
               </span>
               <span className="mt-2 block text-lg font-semibold">Interact with Policy Chatbot</span>
               <span className="mt-1 block text-sm text-blue-100">
-                Ask questions about leave, conduct and other policies
+                {access.policyChat
+                  ? 'Ask questions about leave, conduct and other policies'
+                  : 'Not available on your account. Please contact HR.'}
               </span>
             </button>
           </div>

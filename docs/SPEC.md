@@ -111,6 +111,40 @@ Version 1.1 · 25 November 2026
 > - **The 20 characters' clothes are spread across these:** 3 jackets and 2 hoodies (was 13), the rest one or two each.
 > - **Built presenters:** the appearance's `top` maps to its own 3D garment (polo, tee, sweater, shirt as button-up, jacket, vest) instead of jacket or pullover.
 
+> **Changes from v1.14 (requested 2 Dec 2026, "work on every minute detail of the avatar, male and female"):**
+>
+> - **Skin:** painted per vertex (`skinPaint`): flush on cheeks and nose, soft shade in the eye sockets, beside and under the nose, under the lower lip and along the jaw, warmer shadows; a shaded throat with neck muscles (and an Adam's apple on men).
+> - **Face:** a nose with a bridge, rounded tip and small wings; a stronger chin and wider jaw on men, a softer taper on women. Eyes have a textured iris (fibres, darker rim, soft pupil) under a domed cornea, a lid shadow on the eyeball, a pink inner corner, a slight upward tilt (more on women), lashes by figure, and brows made of hair. Lips are shaped meshes with a cupid's bow and a fuller lower lip (`lipHeights`, tested), tinted from the skin tone; they thin as the mouth opens or spreads.
+> - **Body:** shoulders flow into the arm with no puff; men's arms are a little heavier, women's slimmer; knuckles and smaller nails.
+> - **Clothes:** button-up shirts are tucked into a leather belt with buckle and loops (a waistband on skirts); other tops have a turned-up, stitched hem or a ribbed band; a collar stand around the neck; armhole seams; cuffs by garment (blazer with shirt cuff and buttons, shirt cuff with a button, ribbed knit); a tie with a wedge knot; a wristwatch on bare left forearms; trouser side seams, knee folds and back pockets. Leather matches dark or brown shoes.
+> - **Motion:** the head drifts slightly at rest and more while talking, the eyes make small darting moves, blinks close fast and open slower, the upper lid follows the gaze, the lower lids rise with a smile, and resting fingers shift.
+
+> **Changes from v1.15 (requested 2 Dec 2026, "remove stage colour; add options for skin colour, clothes, hair style, everything"):**
+>
+> - **Look editor on every presenter** (`admin/AvatarsPage.tsx`): the presenter dialog has one Look section whether a character is picked or not. Body and skin (figure, build, skin colour with ready tones, eye colour, freckles), hair (17 styles including hijab, cap and beanie, hair colour, headwear colour, beard on men), clothes (10 tops, top colour, shirt underneath, hood, tie and its colour, trousers / shorts / skirt, bottoms, socks or tights, shoes) and accessories (glasses and frame colour, earrings). The preview updates as you change it.
+> - **Stored as changes only:** `appearance.look` (`AvatarLookSchema`) holds just the parts the admin changed; `customise` in `toon3d/looks.ts` (tested) applies them over the character's look. Picking another character, or "Reset to the character's look", clears them. Parts that no longer fit are dropped (hood off a jacket or pullover, tie off a button-up or vest, beard on a feminine figure), and a recoloured top gets matching trim and a shirt underneath in a different colour.
+> - **Stage colour removed from the dialog.** `themeColor` stays on the presenter (it still tints the player's progress bar and tags and the card backdrop) and keeps its current value; new presenters get the default.
+> - The 2D drawing shown without WebGL does not show these changes for a ready-drawn character.
+
+> **Changes from v1.16 (requested 2 Dec 2026, "option to unlock all induction modules, restrict the induction session, or restrict the policy bot"):**
+>
+> - **Access per candidate:** the Candidates page has an Access button on each row with three options, saved together (`PUT /hr/candidates/:id/access`, audited as `candidate.set-access`): unlock all induction modules, restrict the induction session, restrict the policy chatbot. Anything changed from the default shows as a note under the candidate's name. Stored on `User` (`inductionAccess`, `policyChatAccess`, `modulesUnlocked`; defaults: allowed, allowed, in order).
+> - **Unlock all modules:** the candidate can start any unfinished module from the player's Modules menu (`POST /modules/:id/open` makes it the current module). Finishing a module moves to the next unfinished one; the induction is complete only when every module is done. A module left part-way starts again from its first step.
+> - **Restrict the induction session:** the server refuses the module steps, progress, questions, answers and acknowledgments (403); the welcome page shows the session as not open. Progress is kept. The summary and certificate of a finished induction stay readable.
+> - **Restrict the policy chatbot:** `POST /policy-chat` is refused (403) and the welcome page shows it as not available.
+> - `GET /induction` returns `access`, so the candidate app shows only what is allowed; the server enforces every rule.
+
+> **Changes from v1.17 (requested 2 Dec 2026, "use the LevelShift logo; give options for the policy chatbot and induction session" for staff's personal use):**
+>
+> - **Logo:** the Admin, HR and Legal sidebars show the LevelShift wordmark (`components/Logo.tsx`, shared with the sign-in page) above the panel name.
+> - **For me:** every staff sidebar has a "For me" group with **Induction session** (`/induction`) and **Policy ChatBot** (`/policy-chat`). Staff take the induction and use the chatbot for themselves in the staff app, on the same full-screen pages as candidates, with a "Back to panel" button. Staff have no welcome page: the sidebar links open the player and the chatbot directly, and leaving either (Save and exit, Back to panel, finishing a replay) returns them to their own Admin or HR panel. The learner API routes accept Admin, HR and Legal as well as candidates; staff progress, answers, acknowledgments, feedback and completions are kept under their own account.
+> - **Reports stay candidates only:** the dashboard (including the acknowledgments report), Candidates, Performance, Feedback and the SP5 handovers and insights count candidates only, so staff runs never appear in them.
+
+> **Changes from v1.18 (requested 2 Dec 2026, "when the business units come up, each representative comes and tells about themselves and their work; Gana presents AI COE"):**
+>
+> - **Representatives present their own unit.** In Module 6, Kabir opens and closes; each `bu-<slug>` step is presented by that unit's representative, in the first person (who they are, then what the unit does). Default representatives: Selva Pandian (Cloud Practice), Kumar Vellore (Data, Analytics & Enterprise Intelligence), Neha (Microsoft Business Applications; a fictional presenter, as the unit has no named leader), Gana (AI COE) and Madhavi Parimelazhagan (Business Process Services). Like the founders, unit leaders are generic 3D cartoon characters, never likenesses or realistic 3D.
+> - **Defaults:** `BUSINESS_UNITS[].rep` in `seed-content.ts` names each unit's presenter; the seed sets `representativeAvatarId`, and "Reset to default" creates any missing representative and assigns it to a default unit that has none (an admin's choice is kept). Each unit step also carries its representative as the step presenter, so it plays correctly even with no representative set. The default unit formerly named "Enterprise AI" is now "AI COE" (slug unchanged).
+
 ---
 
 ## 0. Instructions for Claude
@@ -254,7 +288,7 @@ Sessions use a signed JWT in an httpOnly, secure cookie.
 
 Target total duration: about 40-45 minutes.
 
-**Personalization (Phase 1):** Show the employee's first name on screen. In Module 6, present the employee's own business unit first (business-unit steps use the topic `bu-<slug>`).
+**Personalization (Phase 1):** Show the employee's first name on screen. In Module 6, present the employee's own business unit first (business-unit steps use the topic `bu-<slug>`). Each unit's step is presented by the unit's representative, who introduces themselves and their unit's work.
 
 **Source content:** `assets/content/` (`company.md`, `founders.md`, `culture.md`, `policies.md`, `compliance.md`).
 

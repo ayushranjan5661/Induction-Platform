@@ -7,6 +7,7 @@ import { Loading } from './components/ui';
 import './index.css';
 import { HomeRedirect, RequireRole } from './lib/auth';
 import { GoToApp, IS_CANDIDATE_APP } from './lib/portal';
+import { PanelHome } from './components/BackToPanel';
 import { ChangePasswordPage } from './pages/AccessPages';
 import { CandidateLoginPage, InvitePage } from './pages/CandidatePage';
 import { LoginPage } from './pages/LoginPage';
@@ -53,6 +54,10 @@ if (!root) throw new Error('Root element not found');
 
 const admin = (page: React.ReactElement) => <RequireRole roles={['ADMIN']}>{page}</RequireRole>;
 const learner = (page: React.ReactElement) => <RequireRole roles={['LEARNER']}>{page}</RequireRole>;
+/** Staff taking the induction or using the policy chatbot for themselves (from their panel). */
+const staffSelf = (page: React.ReactElement) => (
+  <RequireRole roles={['ADMIN', 'HR_ADMIN', 'LEGAL_REVIEWER']}>{page}</RequireRole>
+);
 
 /** The reporting screens, shared by the admin panel and the HR panel. */
 const reportRoutes = (
@@ -125,13 +130,16 @@ const staffRoutes = (
       <Route path="agents" element={admin(<AgentsPage />)} />
     </Route>
 
-    {/* Candidate pages and invitation links open in the candidate app. */}
+    {/* Staff's own induction session and policy chatbot, opened from the panel's sidebar. */}
+    {/* Staff have no welcome page: "home" from the player and the chatbot is their panel. */}
+    <Route path="/welcome" element={staffSelf(<PanelHome />)} />
+    <Route path="/induction" element={staffSelf(<PlayerPage />)} />
+    <Route path="/complete" element={staffSelf(<CompletePage />)} />
+    <Route path="/policy-chat" element={staffSelf(<PolicyChatPage />)} />
+
+    {/* Candidate sign-in and invitation links open in the candidate app. */}
     <Route path="/candidate" element={<GoToApp app="candidate" />} />
     <Route path="/invite/:token" element={<GoToApp app="candidate" />} />
-    <Route path="/welcome" element={<GoToApp app="candidate" />} />
-    <Route path="/induction" element={<GoToApp app="candidate" />} />
-    <Route path="/complete" element={<GoToApp app="candidate" />} />
-    <Route path="/policy-chat" element={<GoToApp app="candidate" />} />
     <Route path="*" element={<Navigate to="/" replace />} />
   </Routes>
 );

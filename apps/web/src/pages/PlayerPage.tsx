@@ -110,7 +110,12 @@ export function PlayerPage(): ReactElement {
     // Wait for a fresh copy: a cached one can hold an out-of-date saved step.
     if (!induction.data || !induction.isFetchedAfterMount || initialised.current) return;
     initialised.current = true;
-    const { modules, position } = induction.data;
+    const { modules, position, access } = induction.data;
+    // HR restricted the induction session for this candidate.
+    if (!access.induction) {
+      navigate('/welcome', { replace: true });
+      return;
+    }
     const wanted = fromStart
       ? modules[0]
       : replayModuleId
@@ -123,7 +128,14 @@ export function PlayerPage(): ReactElement {
     } else {
       resumeSaved(position, { replace: true });
     }
-  }, [induction.data, induction.isFetchedAfterMount, replayModuleId, fromStart, resumeSaved]);
+  }, [
+    induction.data,
+    induction.isFetchedAfterMount,
+    replayModuleId,
+    fromStart,
+    resumeSaved,
+    navigate,
+  ]);
 
   const mounted = useRef(true);
   useEffect(() => {
@@ -280,6 +292,23 @@ export function PlayerPage(): ReactElement {
     }
     // Restart even when the target is the step already on stage.
     setNonce((n) => n + 1);
+  };
+
+  /** Starts an unfinished module out of order (only offered when HR unlocked all modules). */
+  const openModule = async (moduleId: string) => {
+    if (answering) return;
+    setMenuOpen(false);
+    stop();
+    setError('');
+    try {
+      const position = await api.post<PositionDto>(`/modules/${moduleId}/open`);
+      await queryClient.invalidateQueries({ queryKey: ['induction'] });
+      if (!mounted.current) return;
+      if (!resumeSaved(position)) return;
+      setNonce((n) => n + 1);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
   };
 
   /* Play the current step. */
@@ -807,6 +836,8 @@ export function PlayerPage(): ReactElement {
                 modules={modules}
                 position={induction.data.position}
                 playingId={mod.id}
+                unlocked={induction.data.access.allModulesUnlocked}
+                onOpen={(id) => void openModule(id)}
                 onReplay={(id) => goTo({ replayId: id, chain: false })}
                 onContinue={() => goTo('saved')}
                 onPlayFromStart={() => {

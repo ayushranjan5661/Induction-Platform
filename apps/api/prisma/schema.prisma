@@ -175,6 +175,13 @@ model User {
   role               Role          @default(LEARNER)
   joiningDate        DateTime      @db.Date
   isActive           Boolean       @default(true)
+  // Candidate access, set by HR on the Candidates page (spec v1.17).
+  // False: the candidate cannot attend the induction session.
+  inductionAccess    Boolean       @default(true)
+  // False: the candidate cannot use the policy chatbot.
+  policyChatAccess   Boolean       @default(true)
+  // True: the candidate may take the modules in any order.
+  modulesUnlocked    Boolean       @default(false)
   // Sessions issued before this time are refused (set on password change or reset).
   sessionsValidFrom  DateTime?
   createdAt          DateTime      @default(now())

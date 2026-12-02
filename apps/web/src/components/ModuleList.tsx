@@ -3,12 +3,15 @@ import type { ReactElement } from 'react';
 
 /**
  * The induction's modules in order, for a learner: finished ones can be replayed, the current
- * one continued, and later ones stay locked (the induction is taken in order).
+ * one continued, and later ones stay locked (the induction is taken in order) unless HR
+ * unlocked all modules for this candidate, when any unfinished module can be started.
  */
 export function ModuleList({
   modules,
   position,
   playingId,
+  unlocked = false,
+  onOpen,
   onReplay,
   onContinue,
   onPlayFromStart,
@@ -17,6 +20,9 @@ export function ModuleList({
   position: PositionDto;
   /** The module on stage now, if any. */
   playingId?: string;
+  /** HR unlocked all modules: unfinished ones can be opened in any order. */
+  unlocked?: boolean;
+  onOpen?: (moduleId: string) => void;
   onReplay: (moduleId: string) => void;
   onContinue: () => void;
   onPlayFromStart: () => void;
@@ -66,7 +72,9 @@ export function ModuleList({
                       ? 'Completed'
                       : current
                         ? 'In progress'
-                        : 'Unlocks after the module before it'}
+                        : unlocked
+                          ? 'Not started'
+                          : 'Unlocks after the module before it'}
                 </span>
               </span>
               {done && !playing && (
@@ -87,7 +95,16 @@ export function ModuleList({
                   Continue
                 </button>
               )}
-              {!done && !current && (
+              {!done && !current && unlocked && onOpen && (
+                <button
+                  type="button"
+                  onClick={() => onOpen(m.id)}
+                  className="rounded-md border border-brand-cyan-light/60 px-2.5 py-1 text-xs font-semibold text-white hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan-light"
+                >
+                  Start
+                </button>
+              )}
+              {!done && !current && !(unlocked && onOpen) && (
                 <span className="text-xs text-white/40" aria-label="Locked">
                   🔒
                 </span>

@@ -93,6 +93,80 @@ export const CHARACTER_IDS = CHARACTERS.map((c) => c.id) as [
 export const CharacterIdSchema = z.enum(CHARACTER_IDS);
 export type CharacterId = z.infer<typeof CharacterIdSchema>;
 
+/** Hair and headwear the 3D cartoon presenter can wear (`apps/web/src/toon3d`). */
+export const LOOK_HAIR_STYLES = [
+  'short',
+  'sidePart',
+  'spikes',
+  'curly',
+  'buzz',
+  'afro',
+  'mohawk',
+  'bob',
+  'long',
+  'designerLong',
+  'ponytail',
+  'bun',
+  'buns',
+  'braids',
+  'hijab',
+  'cap',
+  'beanie',
+  'bald',
+] as const;
+/** Tops the 3D cartoon presenter can wear. */
+export const LOOK_TOPS = [
+  'buttonUp',
+  'polo',
+  'tee',
+  'shirt',
+  'sweater',
+  'pullover',
+  'turtleneck',
+  'vest',
+  'cardigan',
+  'jacket',
+] as const;
+
+/**
+ * A presenter's own changes to its 3D cartoon look (spec v1.16): each field set here replaces
+ * the same part of the chosen character's look (or of a built presenter's). Applied by
+ * `customise` in `apps/web/src/toon3d/looks.ts`.
+ */
+export const AvatarLookSchema = z
+  .object({
+    figure: z.enum(FIGURES),
+    build: z.enum(BUILDS),
+    skin: hex,
+    eyes: hex,
+    hair: hex,
+    hairStyle: z.enum(LOOK_HAIR_STYLES),
+    /** Hijab, cap, beanie or mohawk crest colour. */
+    accent: hex,
+    beard: z.boolean(),
+    freckles: z.boolean(),
+    top: z.enum(LOOK_TOPS),
+    /** Main colour of the top. */
+    outfit: hex,
+    /** The shirt or tee under an open or V-neck top. */
+    inner: hex,
+    /** Jacket and pullover only. */
+    hood: z.boolean(),
+    /** Button-up shirt and sweater vest only. */
+    tie: z.boolean(),
+    tieColor: hex,
+    bottom: z.enum(BOTTOMS),
+    pants: hex,
+    /** Socks, or tights under a skirt. */
+    socks: hex,
+    shoes: hex,
+    glasses: z.boolean(),
+    glassesColor: hex,
+    earrings: z.boolean(),
+  })
+  .partial();
+export type AvatarLook = z.infer<typeof AvatarLookSchema>;
+
 export const AvatarAppearanceSchema = z.object({
   /** One of the ready-drawn characters; when set it replaces the built look below. */
   character: CharacterIdSchema.optional(),
@@ -127,6 +201,8 @@ export const AvatarAppearanceSchema = z.object({
   glasses: z.boolean().default(false),
   beard: z.boolean().default(false),
   earrings: z.boolean().default(false),
+  /** The admin's changes to the 3D cartoon look (skin, hair, clothes, accessories). */
+  look: AvatarLookSchema.optional(),
 });
 export type AvatarAppearance = z.infer<typeof AvatarAppearanceSchema>;
 
@@ -243,6 +319,8 @@ export interface PositionDto {
 
 export interface InductionDto {
   firstName: string;
+  /** What HR lets this candidate use. */
+  access: CandidateAccess;
   position: PositionDto;
   modules: ModuleSummaryDto[];
   /** Presenters that appear anywhere in the induction, keyed by id. */
@@ -585,8 +663,28 @@ export const CandidateCreateSchema = z.object({
 });
 export type CandidateCreateInput = z.infer<typeof CandidateCreateSchema>;
 
+/**
+ * What HR lets a candidate use (spec v1.17). By default a candidate can attend the induction
+ * and use the policy chatbot, and takes the modules in order.
+ */
+export const CandidateAccessSchema = z.object({
+  /** May attend the induction session. */
+  induction: z.boolean(),
+  /** May use the policy chatbot. */
+  policyChat: z.boolean(),
+  /** May take the modules in any order instead of one after another. */
+  allModulesUnlocked: z.boolean(),
+});
+export type CandidateAccess = z.infer<typeof CandidateAccessSchema>;
+export const DEFAULT_CANDIDATE_ACCESS: CandidateAccess = {
+  induction: true,
+  policyChat: true,
+  allModulesUnlocked: false,
+};
+
 export interface CandidateDto {
   id: string;
+  access: CandidateAccess;
   employeeId: string | null;
   email: string;
   name: string;

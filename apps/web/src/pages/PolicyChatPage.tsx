@@ -1,3 +1,4 @@
+import { BackToPanel, useIsStaff } from '../components/BackToPanel';
 import type {
   InductionDto,
   PolicyChatRequest,
@@ -7,7 +8,7 @@ import type {
 } from '@induction/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { Avatar } from '../avatar/Avatar';
 import { ErrorNote, Loading } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
@@ -36,6 +37,7 @@ const HISTORY_TURNS = 6;
 /** Candidates ask policy questions; answers come only from the published induction content. */
 export function PolicyChatPage(): ReactElement {
   const navigate = useNavigate();
+  const staff = useIsStaff();
   const logout = useLogout();
   const presenter = usePresenter('FRIENDLY');
   const induction = useQuery({
@@ -110,19 +112,26 @@ export function PolicyChatPage(): ReactElement {
   };
 
   if (induction.isLoading) return <Loading what="Opening the policy assistant" />;
+  // HR switched the chatbot off for this candidate.
+  if (induction.data && !induction.data.access.policyChat)
+    return <Navigate to="/welcome" replace />;
 
   const view = presenter.view;
   return (
     <div className="flex h-screen flex-col bg-gradient-to-b from-brand-900 via-blue-900 to-slate-900 text-white">
       <header className="flex items-center justify-between gap-3 px-6 py-4 lg:px-12">
         <div className="flex items-center gap-4">
-          <button
-            type="button"
-            onClick={() => navigate('/welcome')}
-            className="rounded-lg border border-white/25 px-3 py-1.5 text-sm font-medium text-blue-100 hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
-          >
-            ← Home
-          </button>
+          {/* Staff go back to their panel instead (Back to panel). */}
+          {!staff && (
+            <button
+              type="button"
+              onClick={() => navigate('/welcome')}
+              className="rounded-lg border border-white/25 px-3 py-1.5 text-sm font-medium text-blue-100 hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              ← Home
+            </button>
+          )}
+          <BackToPanel />
           <span className="hidden text-sm font-semibold uppercase tracking-widest text-blue-200 sm:inline">
             Policy assistant
           </span>

@@ -99,18 +99,26 @@ describe('isRoleAllowed', () => {
 });
 
 describe('role guards on real routes', () => {
-  it('learner routes are for learners only', () => {
+  it('learner routes are for candidates and for staff taking the induction themselves', () => {
     for (const method of [
       'induction',
       'steps',
+      'open',
       'progress',
       'question',
       'attempt',
       'acknowledge',
+      'policyChat',
       'feedback',
       'summary',
+      'certificate',
     ]) {
-      expect(allowed(LearnerController, method), method).toEqual(['LEARNER']);
+      expect(allowed(LearnerController, method), method).toEqual([
+        'LEARNER',
+        'ADMIN',
+        'HR_ADMIN',
+        'LEGAL_REVIEWER',
+      ]);
     }
   });
 
