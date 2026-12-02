@@ -34,6 +34,7 @@ const UsersPage = page(() => import('./admin/SetupPages'), 'UsersPage');
 const CandidatesPage = page(() => import('./hr/CandidatesPage'), 'CandidatesPage');
 const CompletePage = page(() => import('./pages/CompletePage'), 'CompletePage');
 const PlayerPage = page(() => import('./pages/PlayerPage'), 'PlayerPage');
+const PolicyChatPage = page(() => import('./pages/PolicyChatPage'), 'PolicyChatPage');
 const WelcomePage = page(() => import('./pages/WelcomePage'), 'WelcomePage');
 /** Dev-only test bench for the realistic 3D avatar; not part of production builds. */
 const AvatarLabPage = import.meta.env.DEV
@@ -74,6 +75,7 @@ const candidateRoutes = (
     <Route path="/welcome" element={learner(<WelcomePage />)} />
     <Route path="/induction" element={learner(<PlayerPage />)} />
     <Route path="/complete" element={learner(<CompletePage />)} />
+    <Route path="/policy-chat" element={learner(<PolicyChatPage />)} />
     {/* Staff pages live in the staff app. */}
     <Route path="/login" element={<GoToApp app="staff" />} />
     <Route path="/admin/*" element={<GoToApp app="staff" />} />
@@ -129,6 +131,7 @@ const staffRoutes = (
     <Route path="/welcome" element={<GoToApp app="candidate" />} />
     <Route path="/induction" element={<GoToApp app="candidate" />} />
     <Route path="/complete" element={<GoToApp app="candidate" />} />
+    <Route path="/policy-chat" element={<GoToApp app="candidate" />} />
     <Route path="*" element={<Navigate to="/" replace />} />
   </Routes>
 );

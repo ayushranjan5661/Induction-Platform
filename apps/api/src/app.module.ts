@@ -25,6 +25,7 @@ import { CandidatesController } from './hr/candidates.controller';
 import { HealthController } from './health/health.controller';
 import { LearnerController } from './learner/learner.controller';
 import { LearnerService } from './learner/learner.service';
+import { PolicyChatService } from './learner/policy-chat.service';
 import { PrismaModule } from './prisma/prisma.module';
 
 @Module({
@@ -54,6 +55,7 @@ import { PrismaModule } from './prisma/prisma.module';
     SuperAdminService,
     SecretBox,
     LearnerService,
+    PolicyChatService,
     ContentService,
     CredentialsService,
     AiService,

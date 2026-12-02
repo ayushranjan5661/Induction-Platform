@@ -295,6 +295,38 @@ export const FeedbackSchema = z.object({
 });
 export type FeedbackInput = z.infer<typeof FeedbackSchema>;
 
+/* ------------------------------------------------------------------ */
+/* Policy chatbot (candidates): answers only from published content    */
+/* ------------------------------------------------------------------ */
+
+export const PolicyChatTurnSchema = z.object({
+  role: z.enum(['user', 'assistant']),
+  text: z.string().trim().min(1).max(2000),
+});
+export type PolicyChatTurn = z.infer<typeof PolicyChatTurnSchema>;
+
+export const PolicyChatRequestSchema = z.object({
+  question: z.string().trim().min(2, 'Please type a question.').max(500),
+  /** The last few turns, so follow-up questions make sense. Kept only in the browser. */
+  history: z.array(PolicyChatTurnSchema).max(6).default([]),
+});
+export type PolicyChatRequest = z.infer<typeof PolicyChatRequestSchema>;
+
+export interface PolicyChatSourceDto {
+  moduleTitle: string;
+  stepTitle: string;
+}
+
+export interface PolicyChatResponseDto {
+  answer: string;
+  /** Where the answer comes from in the induction (empty when nothing matched). */
+  sources: PolicyChatSourceDto[];
+  /** False when the induction content does not cover the question. */
+  grounded: boolean;
+  /** `ai`: written by the AI from the content; `excerpt`: the matching content itself (AI not set up). */
+  mode: 'ai' | 'excerpt';
+}
+
 export interface AttemptResponseDto {
   result: AttemptResult;
   clip: Clip;

@@ -3,8 +3,11 @@ import {
   AcknowledgmentSchema,
   AttemptSchema,
   FeedbackSchema,
+  PolicyChatRequestSchema,
   ProgressSchema,
   type AttemptResponseDto,
+  type PolicyChatRequest,
+  type PolicyChatResponseDto,
   type FeedbackInput,
   type InductionDto,
   type PositionDto,
@@ -17,11 +20,15 @@ import type { z } from 'zod';
 import { CurrentUser, Roles, type AuthUser } from '../auth/auth.types';
 import { ZodPipe } from '../common/zod.pipe';
 import { LearnerService } from './learner.service';
+import { PolicyChatService } from './policy-chat.service';
 
 @Roles('LEARNER')
 @Controller()
 export class LearnerController {
-  constructor(private readonly learner: LearnerService) {}
+  constructor(
+    private readonly learner: LearnerService,
+    private readonly policyChatService: PolicyChatService,
+  ) {}
 
   @Get('induction')
   induction(@CurrentUser() user: AuthUser): Promise<InductionDto> {
@@ -67,6 +74,16 @@ export class LearnerController {
     @Body(new ZodPipe(AcknowledgmentSchema)) body: z.infer<typeof AcknowledgmentSchema>,
   ): Promise<{ ok: true }> {
     return this.learner.acknowledge(user, body.moduleId, body.topic);
+  }
+
+  /** Policy chatbot: answers from published induction content only. Nothing is stored. */
+  @Post('policy-chat')
+  @HttpCode(200)
+  policyChat(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodPipe(PolicyChatRequestSchema)) body: PolicyChatRequest,
+  ): Promise<PolicyChatResponseDto> {
+    return this.policyChatService.ask(user, body);
   }
 
   @Post('feedback')

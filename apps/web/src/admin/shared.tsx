@@ -348,7 +348,7 @@ export function PresenterPreview({
           avatar={avatar}
           emotion={view.emotion}
           gesture={view.gesture}
-          speaking={view.speaking}
+          speaking={view.voiced}
           mouthCue={view.mouthCue}
           word={view.word}
           className="h-full w-full"

@@ -9,6 +9,7 @@ import type { GestureCue, WordCue } from '../avatar/Avatar';
 import { estimateWordMs } from '../character/visemes';
 import { CHARACTER_LOOKS } from '../toon3d/looks';
 import { ToonAvatar } from '../toon3d/ToonAvatar';
+import { ToonStill } from '../toon3d/ToonStill';
 import type { ToonPresenter } from '../toon3d/ToonPresenter';
 
 const SAMPLE =
@@ -78,12 +79,30 @@ export function ToonLabPage(): ReactElement {
   }, [speaking]);
 
   const bare = new URLSearchParams(window.location.search).has('bare');
+  // ?bare&still: a grid of the still pictures used for thumbnails
+  if (bare && new URLSearchParams(window.location.search).has('still'))
+    return (
+      <div className="grid h-screen w-screen grid-cols-5 gap-2 bg-slate-700 p-2">
+        {CHARACTERS.slice(0, 10).map((c) => (
+          <ToonStill
+            key={c.id}
+            look={CHARACTER_LOOKS[c.id]}
+            portrait={CHARACTERS.indexOf(c) % 2 === 0}
+            className="h-full w-full overflow-hidden rounded bg-slate-800"
+          />
+        ))}
+      </div>
+    );
+  const labQuery = new URLSearchParams(window.location.search);
   if (bare)
     return (
       <div className="h-screen w-screen bg-gradient-to-b from-slate-600 to-slate-800">
         <ToonAvatar
           look={CHARACTER_LOOKS[character]}
           className="h-full w-full"
+          // ?frame=medium&face=0.26: the player's medium shot, turned toward the content
+          framing={labQuery.get('frame') === 'medium' ? 'medium' : 'stage'}
+          facing={Number(labQuery.get('face') || 0)}
           onReady={(p) => {
             window.__toon = p;
             const q = new URLSearchParams(window.location.search);
@@ -97,6 +116,8 @@ export function ToonLabPage(): ReactElement {
               p.speakWord(say, 100000);
             }
             for (let i = 0; i < Math.round(Number(q.get('t') || 0) * 60); i += 1) p.step(1 / 60);
+            // ?frame=portrait: head and shoulders, as in thumbnails
+            if (q.get('frame') === 'portrait') p.setFraming('portrait');
             p.step(1 / 60);
           }}
         />

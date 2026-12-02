@@ -1,12 +1,11 @@
 /**
- * The built-in presenter: a 2D cartoon character in SVG, animated in the browser
- * (see `src/character`). No video, no external service. It is either one of the
- * ready-drawn characters (`appearance.character`, see `character/sprites`) or one
- * built from the appearance fields; both are driven by the same controller.
+ * The built-in presenter, always in 3D: the 3D cartoon (`src/toon3d`), or a realistic model
+ * (`src/character3d`) when its files exist. Thumbnails and card grids show a still 3D picture
+ * (`ToonStill`). The 2D drawing (`src/character`) is kept only as the fallback for devices
+ * without WebGL.
  *
- * This component adapts the app's presenter props (emotion, gesture cue,
- * speaking, current word, optional action cue) to the character controller,
- * which does the animation; `Character` draws each pose.
+ * This component adapts the app's presenter props (emotion, gesture cue, speaking, current
+ * word, optional action cue) to whichever presenter is shown.
  */
 import type { AvatarDto, Emotion, Gesture } from '@induction/shared';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
@@ -16,6 +15,7 @@ import { CharacterController, type ClipName } from '../character/controller';
 import { Character } from '../character/render/Character';
 import { SpriteCharacter } from '../character/sprites/SpriteCharacter';
 import { useCharacter } from '../character/useCharacter';
+import { figureOf } from '../toon3d/figure.logic';
 import { lookFor } from '../toon3d/looks';
 import { useCue } from './useCue';
 
@@ -27,6 +27,8 @@ const HumanAvatar = lazy(() =>
 const ToonAvatar = lazy(() =>
   import('../toon3d/ToonAvatar').then((m) => ({ default: m.ToonAvatar })),
 );
+/** Still 3D pictures for thumbnails, rendered once and cached. */
+const ToonStill = lazy(() => import('../toon3d/ToonStill').then((m) => ({ default: m.ToonStill })));
 
 export interface GestureCue {
   name: Gesture;
@@ -50,7 +52,10 @@ export interface ActionCue {
 }
 
 interface AvatarProps {
-  avatar: Pick<AvatarDto, 'appearance' | 'energy' | 'themeColor' | 'name'>;
+  /** `voice` is optional: without a set figure, the body follows the voice's gender. */
+  avatar: Pick<AvatarDto, 'appearance' | 'energy' | 'themeColor' | 'name'> & {
+    voice?: Pick<AvatarDto['voice'], 'gender'>;
+  };
   emotion?: Emotion;
   gesture?: GestureCue | null;
   /** Clips to play by name, such as `walkIn`, `jump` or `listen`. */
@@ -64,9 +69,10 @@ interface AvatarProps {
   still?: boolean;
   /** Crop to the head and shoulders (small round thumbnails). */
   portrait?: boolean;
-  /** Keep the 2D drawing even for a 3D presenter (grids of cards). */
-  flat?: boolean;
   className?: string;
+  /** Live 3D cartoon only: camera framing (full body by default) and resting turn in radians. */
+  framing?: 'stage' | 'medium';
+  facing?: number;
 }
 
 /** Minimum time between scripted gestures, so the hands are not always moving. */
@@ -90,30 +96,35 @@ export function Avatar({
   word = null,
   still = false,
   portrait = false,
-  flat = false,
   className,
+  framing = 'stage',
+  facing = 0,
 }: AvatarProps): ReactElement {
-  // While the 3D presenter is on screen the 2D drawing is hidden: pause its animation loop.
-  // Thumbnails stay 2D (one WebGL context each would be too many).
-  const realistic = !still && !portrait && !flat ? avatar.appearance.realistic : undefined;
-  // The 3D cartoon is shown on its own, or in place of a realistic model whose files are missing.
-  // On for every presenter unless an admin chose the 2D drawing (`toon3d: false`).
-  const toon = !still && !portrait && !flat && avatar.appearance.toon3d !== false;
-  const appearanceKey = JSON.stringify(avatar.appearance);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- rebuilt only when the look changes
-  const look = useMemo(() => (toon ? lookFor(avatar.appearance) : null), [toon, appearanceKey]);
-  const [realisticFallback, setRealisticFallback] = useState(true);
+  // Every presenter is 3D. Thumbnails are still 3D pictures (one live WebGL context per
+  // thumbnail would be too many); a realistic model is used only live on the stage.
+  const picture = still || portrait;
+  const realistic = !picture ? avatar.appearance.realistic : undefined;
+  const voiceGender = avatar.voice?.gender;
+  const appearanceKey = `${JSON.stringify(avatar.appearance)}|${voiceGender ?? ''}`;
+  // A presenter with no figure set looks like its voice: male voice, male body; female voice,
+  // female body.
+  const appearance = useMemo(
+    () => ({ ...avatar.appearance, figure: figureOf(avatar.appearance.figure, voiceGender) }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- rebuilt only when the look changes
+    [appearanceKey],
+  );
+  const look = useMemo(() => lookFor(appearance), [appearance]);
+  // The 2D drawing appears only when the 3D presenter cannot run (no WebGL).
   const [toonFailed, setToonFailed] = useState(false);
-  const drawingShown = realistic
-    ? realisticFallback && (!look || toonFailed)
-    : look
-      ? toonFailed
-      : true;
+  const drawingShown = toonFailed;
   const { controller, pose } = useCharacter({
     energy: avatar.energy,
     still: still || !drawingShown,
   });
-  const frozen = useMemo(() => (still ? stillPose(emotion) : null), [still, emotion]);
+  const frozen = useMemo(
+    () => (still && drawingShown ? stillPose(emotion) : null),
+    [still, drawingShown, emotion],
+  );
 
   useEffect(() => {
     controller.setExpression(EMOTION_TO_EXPRESSION[emotion]);
@@ -160,7 +171,7 @@ export function Avatar({
     />
   ) : (
     <Character
-      appearance={avatar.appearance}
+      appearance={appearance}
       pose={frozen ?? pose}
       portrait={portrait}
       className={className}
@@ -168,9 +179,27 @@ export function Avatar({
     />
   );
 
-  // A 3D cartoon presenter. Shows the 2D drawing while its code loads or without WebGL.
-  const cartoon = look ? (
-    <Suspense fallback={drawing}>
+  const label = `${avatar.name}, presenter`;
+  // A still 3D picture for thumbnails and card grids.
+  if (picture) {
+    return (
+      <Suspense fallback={<div className={className} />}>
+        <ToonStill
+          look={look}
+          emotion={emotion}
+          portrait={portrait}
+          className={className}
+          label={label}
+          fallback={drawing}
+          onFallbackShown={setToonFailed}
+        />
+      </Suspense>
+    );
+  }
+
+  // The live 3D cartoon presenter. Falls back to the 2D drawing only without WebGL.
+  const cartoon = (
+    <Suspense fallback={<div className={className} />}>
       <ToonAvatar
         look={look}
         emotion={emotion}
@@ -180,17 +209,19 @@ export function Avatar({
         word={word}
         className={className}
         label={`${avatar.name}, presenter`}
+        framing={framing}
+        facing={facing}
         fallback={drawing}
         onFallbackShown={setToonFailed}
       />
     </Suspense>
-  ) : null;
+  );
 
-  // A realistic 3D presenter on the stage. Loads on demand and shows the 3D cartoon (if set) or the
-  // 2D drawing until ready or if the model is missing.
+  // A realistic 3D presenter on the stage. Loads on demand and shows the 3D cartoon until ready
+  // or if the model files are missing.
   if (realistic) {
     return (
-      <Suspense fallback={cartoon ?? drawing}>
+      <Suspense fallback={cartoon}>
         <HumanAvatar
           body={realistic}
           emotion={emotion}
@@ -200,12 +231,10 @@ export function Avatar({
           word={word}
           className={className}
           label={`${avatar.name}, presenter`}
-          fallback={cartoon ?? drawing}
-          onFallbackShown={setRealisticFallback}
+          fallback={cartoon}
         />
       </Suspense>
     );
   }
-  if (cartoon) return cartoon;
-  return drawing;
+  return cartoon;
 }

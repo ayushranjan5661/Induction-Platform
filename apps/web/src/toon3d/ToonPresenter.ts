@@ -13,9 +13,13 @@ import {
   MOUTH_SHAPES,
   visemeAt,
   visemeTimeline,
+  type MouthShape,
+  type Viseme,
   type VisemeKey,
 } from '../character/visemes';
 import { buildToon, type ToonRig } from './build';
+import { cheekLift } from './face.logic';
+import { FIGURE_MOTION, type FigureMotion } from './figure.logic';
 import {
   approach,
   cadenceFor,
@@ -53,10 +57,24 @@ import {
 } from './poses.logic';
 
 const V3 = THREE.Vector3;
-const LID_OPEN = 0.14;
+const LID_OPEN = -0.22;
 const LID_SHUT = 1.42;
-/** Camera framing: floor 4% above the bottom of the box (like the 2D stage), head 3% below the top. */
-const FRAME = { fov: 30, bottom: 0.04, top: 0.03, height: 1.72 };
+/**
+ * Camera framing for presenting: the whole figure, with the floor `floor` (4%) of the box above
+ * its bottom (the player's contact shadow sits there) and the top of the frame at `high` metres,
+ * a little above the head. Narrow boxes fit `width` (a person with arms out) instead. The camera
+ * is raised by `lift` and looks slightly down, a flattering near-eye-level view.
+ */
+const FRAME = { fov: 30, floor: 0.04, high: 1.68, width: 1.1, lift: 0.32 };
+/**
+ * Medium shot for presenting (the player): cropped at mid-thigh (`low`, metres), eyes `eyes`
+ * of the box below its top, so the figure fills most of the box. Narrow boxes fit `width`.
+ */
+/** `eyeY`: eye height of the standing figure (hip 0.86 + spine to neck 0.46 + neck to eyes 0.15). */
+const MEDIUM = { low: 0.6, eyes: 0.3, eyeY: 1.47, width: 0.95, lift: 0.12 };
+export type ToonFraming = 'stage' | 'medium' | 'portrait';
+/** Mouth shapes cycled when the voice gives no word timing. */
+const BABBLE: Viseme[] = ['aa', 'ih', 'mbp', 'ee', 'oh', 'l', 'aa', 'sz', 'kg', 'r', 'ee', 'fv'];
 
 interface Foot {
   sd: number;
@@ -100,6 +118,10 @@ export class ToonPresenter {
   private last = 0;
   private disposed = false;
   private halfW = 1;
+  private framing: ToonFraming = 'stage';
+  /** Which way the presenter faces when standing (0 = the audience). */
+  private restYaw = 0;
+  private size = { w: 400, h: 500 };
 
   // locomotion
   private readonly pos = new V3();
@@ -133,7 +155,7 @@ export class ToonPresenter {
   private faceGoal: FaceSet = { ...EMOTION_FACE.FRIENDLY! };
   private talking = false;
   private word: { timeline: VisemeKey[]; start: number; ms: number } | null = null;
-  private mouth = { open: 0, wide: 0, round: 0 };
+  private mouth = { open: 0, wide: 0, round: 0, teeth: 0, tongue: 0, tuck: 0 };
   private readonly nod: Spring = { x: 0, v: 0 };
   private look = 0;
   private glance = { x: 0, y: 0, until: 0, next: 3 };
@@ -141,8 +163,11 @@ export class ToonPresenter {
   private blinkT = -1;
   private time = 0;
   private readonly dangle = [] as { x: Spring; z: Spring }[];
+  /** How this figure stands and walks (stance, hip sway, arm carriage). */
+  private readonly ms: FigureMotion;
 
   constructor(host: HTMLElement, look: ToonLook, opts: ToonPresenterOptions = {}) {
+    this.ms = FIGURE_MOTION[look.figure];
     this.reduced = opts.reducedMotion ?? false;
     this.random = opts.random ?? Math.random;
     this.renderer = new THREE.WebGLRenderer({
@@ -174,6 +199,10 @@ export class ToonPresenter {
     });
     this.sun.shadow.bias = -0.0006;
     this.scene.add(this.sun, this.sun.target);
+    // a cool light from behind picks out the edges of hair and shoulders
+    const rim = new THREE.DirectionalLight(0xe6eeff, 1.5);
+    rim.position.set(2.2, 3, -3);
+    this.scene.add(rim);
     this.floor = new THREE.Mesh(
       new THREE.PlaneGeometry(30, 30),
       new THREE.ShadowMaterial({ color: 0x0b1020, opacity: 0.28 }),
@@ -245,11 +274,29 @@ export class ToonPresenter {
   walkIn(): void {
     this.offstage = false;
     if (this.reduced) {
-      this.teleport({ x: 0, z: 0 }, 0);
+      this.teleport({ x: 0, z: 0 }, this.restYaw);
       return;
     }
     this.teleport({ x: -(this.halfW + 0.4), z: 0.05 }, Math.PI / 2);
-    this.goTo({ x: 0, z: 0 }, 0, 0.95);
+    this.goTo({ x: 0, z: 0 }, this.restYaw, 0.95);
+  }
+
+  /**
+   * Sets which way the presenter faces when standing (radians; positive turns toward the
+   * viewer's right). A standing presenter turns on the spot; the eyes stay on the camera.
+   */
+  setRestYaw(yaw: number): void {
+    if (Math.abs(yaw - this.restYaw) < 1e-3) return;
+    this.restYaw = yaw;
+    if (this.offstage || (this.target && !this.isTurningOnSpot())) return;
+    if (this.reduced) this.teleport({ x: this.pos.x, z: this.pos.z }, yaw);
+    else this.goTo({ x: this.pos.x, z: this.pos.z }, yaw);
+  }
+
+  private isTurningOnSpot(): boolean {
+    return (
+      !!this.target && Math.hypot(this.target.x - this.pos.x, this.target.z - this.pos.z) < 0.06
+    );
   }
 
   /** Turns and walks off to the right. */
@@ -295,7 +342,7 @@ export class ToonPresenter {
   setTalking(on: boolean): void {
     if (on) this.ensureOnStage();
     this.talking = on;
-    if (!on) this.word = null;
+    this.word = null;
   }
 
   speakWord(text: string, ms?: number): void {
@@ -304,18 +351,52 @@ export class ToonPresenter {
     if (isStressed(text) && !this.reduced) this.nod.v += 1.3;
   }
 
+  /** Full body (`stage`), a medium shot (`medium`, the player) or head and shoulders (thumbnails). */
+  setFraming(mode: ToonFraming): void {
+    if (mode === this.framing) return;
+    this.framing = mode;
+    this.resize(this.size.w, this.size.h);
+  }
+
   resize(width: number, height: number): void {
     const w = Math.max(1, width);
     const h = Math.max(1, height);
+    this.size = { w, h };
     this.renderer.setSize(w, h, false);
     const c = this.camera;
     c.aspect = w / h;
     const tan = Math.tan(((FRAME.fov / 2) * Math.PI) / 180);
-    const span = 1 - FRAME.bottom - FRAME.top;
-    // Narrow boxes: fit the width of a person with arms out instead of the height.
-    const d = Math.max(FRAME.height / (span * 2 * tan), 1.5 / (2 * tan * c.aspect));
-    const cy = (0.5 - FRAME.bottom) * 2 * d * tan;
-    c.position.set(0, cy, d);
+    if (this.framing === 'portrait') {
+      // head and shoulders: about 0.6 m of the figure, centred a little below the eyes
+      const headY = this.rig.head.getWorldPosition(this.tA).y;
+      const span = 0.6;
+      const d = Math.max(span / (2 * tan), 0.46 / (2 * tan * c.aspect));
+      const cy = headY - 0.1;
+      c.position.set(this.pos.x, cy + 0.04, this.pos.z + d);
+      c.lookAt(this.pos.x, cy, this.pos.z);
+      c.updateProjectionMatrix();
+      this.halfW = d * tan * c.aspect;
+      if (this.paused) this.renderer.render(this.scene, this.camera);
+      return;
+    }
+    if (this.framing === 'medium') {
+      const eyeY = MEDIUM.eyeY;
+      const span = (eyeY - MEDIUM.low) / (1 - MEDIUM.eyes);
+      const d = Math.max(span / (2 * tan), MEDIUM.width / (2 * tan * c.aspect));
+      const top = eyeY + MEDIUM.eyes * 2 * d * tan;
+      const cy = top - d * tan;
+      c.position.set(0, cy + MEDIUM.lift, d);
+      c.lookAt(0, cy, 0);
+      c.updateProjectionMatrix();
+      this.halfW = d * tan * c.aspect;
+      if (this.paused) this.renderer.render(this.scene, this.camera);
+      return;
+    }
+    const span = FRAME.high / (1 - FRAME.floor);
+    const d = Math.max(span / (2 * tan), FRAME.width / (2 * tan * c.aspect));
+    // floor at the same place in every box; extra room (narrow boxes) goes above the head
+    const cy = (0.5 - FRAME.floor) * 2 * d * tan;
+    c.position.set(0, cy + FRAME.lift, d);
     c.lookAt(0, cy, 0);
     c.updateProjectionMatrix();
     this.halfW = d * tan * c.aspect;
@@ -378,9 +459,9 @@ export class ToonPresenter {
 
   private restPos(f: Foot, yaw: number, out: THREE.Vector3) {
     return out.set(
-      this.pos.x + Math.cos(yaw) * f.sd * GAIT.footHalf,
+      this.pos.x + Math.cos(yaw) * f.sd * this.ms.stand,
       0,
-      this.pos.z - Math.sin(yaw) * f.sd * GAIT.footHalf,
+      this.pos.z - Math.sin(yaw) * f.sd * this.ms.stand,
     );
   }
 
@@ -472,6 +553,7 @@ export class ToonPresenter {
           phase: pp,
           side: f.sd,
           otherPlant: other.plant,
+          track: this.ms.track,
         });
         f.target.set(t.x, 0, t.z);
         f.targetYaw = t.yaw;
@@ -535,15 +617,28 @@ export class ToonPresenter {
     /* ---- pelvis: weight shift, hip drop, rotation, bob; idle sway while standing ---- */
     const ph = this.phase;
     const w = this.w;
+    const ms = this.ms;
     const idle = (1 - w) * (this.reduced ? 0 : 1);
+    // standing, the weight rests a little more on one leg (more so on a woman)
+    const rest = 1 - w;
     const sway =
-      0.024 * w * Math.sin(2 * Math.PI * (ph - 0.05)) + 0.012 * idle * Math.sin(this.time * 0.7);
+      ms.hipSway * w * Math.sin(2 * Math.PI * (ph - 0.05)) +
+      ms.idleSway * idle * Math.sin(this.time * 0.7) +
+      ms.restShift * rest;
     const roll =
-      0.05 * w * Math.sin(2 * Math.PI * (ph - 0.05)) + 0.02 * idle * Math.sin(this.time * 0.7);
+      ms.hipRoll * w * Math.sin(2 * Math.PI * (ph - 0.05)) +
+      ms.idleRoll * idle * Math.sin(this.time * 0.7) +
+      ms.restRoll * rest;
     const bob = -0.01 * w * (0.5 + 0.5 * Math.cos(4 * Math.PI * (ph - 0.05)));
     const fL = this.tA.copy(this.feet[0]!.G).sub(this.pos).dot(F);
     const fR = this.tA.copy(this.feet[1]!.G).sub(this.pos).dot(F);
-    spring(this.pelvisYaw, clamp(-0.36 * (fL - fR), -0.14, 0.14), dt, 12, 0.8);
+    spring(
+      this.pelvisYaw,
+      clamp(-ms.hipTwist * (fL - fR), -ms.hipTwistMax, ms.hipTwistMax),
+      dt,
+      12,
+      0.8,
+    );
     this.pelvisY = damp(this.pelvisY, STAND_H + bob - 0.006 * idle, 12, dt);
     rig.root.position.copy(this.pos);
     rig.root.position.y = hop;
@@ -595,24 +690,26 @@ export class ToonPresenter {
     const breath = Math.sin(this.time * 2.1);
     rig.spine.rotation.set(
       this.lean.x,
-      -1.5 * this.pelvisYaw.x,
+      -ms.shoulderTwist * this.pelvisYaw.x,
       -0.6 * roll + this.sideLean.x,
       'YXZ',
     );
     rig.torso.scale.set(1 + 0.006 * breath, 1 + 0.008 * breath, 1 + 0.012 * breath);
-    const latL = this.tA.copy(this.feet[0]!.G).sub(this.pos).dot(L) - GAIT.footHalf;
-    const latR = this.tA.copy(this.feet[1]!.G).sub(this.pos).dot(L) + GAIT.footHalf;
+    const latL = this.tA.copy(this.feet[0]!.G).sub(this.pos).dot(L) - ms.stand;
+    const latR = this.tA.copy(this.feet[1]!.G).sub(this.pos).dot(L) + ms.stand;
     for (let i = 0; i < 2; i += 1) {
       const a = rig.arms[i]!;
       const s = this.armSprings[i]!;
       const own = a.sd > 0 ? fL : fR;
       const opp = a.sd > 0 ? fR : fL;
       // the arm swings with the OPPOSITE leg
-      const swing = clamp(1.35 * (opp - own), -0.42, 0.42);
+      // (a man's arms swing wider and hang a little out from the body; a woman's are
+      // carried closer, with a softer bend at the elbow)
+      const swing = clamp(ms.armSwing * (opp - own), -0.42, 0.42);
       const flex = spring(s.flex, swing + 0.04 * w, dt, 12, 0.82);
       const abd = spring(
         s.abd,
-        0.12 + 0.25 * (a.sd > 0 ? latL : -latR) - 0.07 * Math.max(flex, 0),
+        ms.armAbd + 0.25 * (a.sd > 0 ? latL : -latR) - 0.07 * Math.max(flex, 0),
         dt,
         11,
         0.8,
@@ -621,15 +718,22 @@ export class ToonPresenter {
         ...REST,
         flex,
         abd,
-        elbow: 0.22 + 0.4 * Math.max(flex, 0) + 0.08 * this.amp,
+        elbow: ms.elbow + 0.4 * Math.max(flex, 0) + 0.08 * this.amp,
       };
       for (const [g, gw] of a.sd > 0 ? posesL : posesR) pose = blendArm(pose, g, gw);
       a.sh.position.y = rig.shoulderY + 0.003 * breath;
       a.sh.rotation.set(-pose.flex, a.sd * pose.twist, a.sd * pose.abd, 'ZXY');
       a.el.rotation.set(-pose.elbow, 0, 0);
       a.hand.rotation.set(-pose.wristX, a.sd * pose.wristY, 0);
-      for (let j = 0; j < 3; j += 1) a.fingers[j]!.rotation.set(0, 0, -a.sd * pose.curl[j]!);
-      a.thumb.rotation.set(lerp(-1.45, -0.25, pose.thumb), 0, -a.sd * 0.5 * pose.thumb);
+      // a curl bends the knuckle and the middle joint together (more at the middle joint),
+      // so the fingers fold in a soft arc; the pinky's middle joint follows the ring finger
+      for (let j = 0; j < 4; j += 1) {
+        const c = pose.curl[Math.min(j, 2)]!;
+        if (j < 3) a.fingers[j]!.rotation.set(0, 0, -a.sd * c * 0.55);
+        a.tips[j]!.rotation.set(0, 0, -a.sd * c * 0.6);
+      }
+      a.thumb.rotation.set(lerp(-1.1, -0.2, pose.thumb), 0, -a.sd * 0.45 * pose.thumb);
+      a.thumbTip.rotation.set(0, 0, -a.sd * (0.15 + 0.35 * pose.thumb));
     }
 
     /* ---- face and head ---- */
@@ -659,7 +763,7 @@ export class ToonPresenter {
         head.pitch +
         0.07 * this.nod.x,
       0.5 * this.pelvisYaw.x + this.look + head.yaw,
-      -(0.4 * roll + this.sideLean.x) * 0.8 + fc.headRoll + head.roll,
+      -(0.4 * roll + this.sideLean.x) * 0.8 + fc.headRoll + head.roll + ms.headTilt * (1 - w),
       'YXZ',
     );
     this.updateEyes(dt, toCam);
@@ -704,38 +808,41 @@ export class ToonPresenter {
   }
 
   private updateMouth(dt: number): void {
-    let goal = { open: 0, wide: 0, round: 0 };
+    let goal: MouthShape = MOUTH_SHAPES.rest;
     if (this.talking) {
       if (this.word) {
+        // after the word the lips rest until the next one (a pause in the voice)
         const progress = ((this.time - this.word.start) * 1000) / this.word.ms;
-        if (progress >= 1.15) this.word = null;
-        else {
-          const s = MOUTH_SHAPES[visemeAt(this.word.timeline, progress)];
-          goal = { open: s.open, wide: s.wide, round: s.round };
-        }
+        goal = MOUTH_SHAPES[visemeAt(this.word.timeline, progress)];
       } else {
-        // no word timing from the voice: a generic talking rhythm
-        const t = this.time;
-        goal = {
-          open: 0.25 + 0.25 * Math.max(0, Math.sin(t * 11) * Math.sin(t * 3.7 + 1)),
-          wide: 0.1,
-          round: 0,
-        };
+        // no word timing from the voice: a run of plausible mouth shapes at speaking pace
+        const k = Math.floor(this.time * 8.5);
+        goal = MOUTH_SHAPES[BABBLE[(k * 7 + (k >> 2)) % BABBLE.length]!];
       }
     }
     const m = this.mouth;
-    m.open = damp(m.open, goal.open, 22, dt);
+    // lips close fast (M, B, P) and open a little slower, like a real jaw
+    m.open = damp(m.open, goal.open, goal.open < m.open ? 30 : 20, dt);
     m.wide = damp(m.wide, goal.wide, 18, dt);
     m.round = damp(m.round, goal.round, 18, dt);
+    m.teeth = damp(m.teeth, goal.teeth, 20, dt);
+    m.tongue = damp(m.tongue, goal.tongue, 16, dt);
+    m.tuck = damp(m.tuck, goal.tuck, 24, dt);
     const fc = this.face;
     const open = Math.max(m.open * 0.85, fc.open);
-    const cav = this.rig.face.cavity;
-    cav.scale.set(0.78 + 0.28 * m.wide - 0.3 * m.round + 0.1 * fc.smile, Math.max(0.001, open), 1);
-    cav.visible = open > 0.03;
-    this.rig.face.shapeMouth(
-      clamp(fc.smile * (1 - 0.6 * open), -1, 1),
-      clamp(m.wide * 0.6 - m.round * 0.5, -0.6, 0.6),
-    );
+    this.rig.face.shapeMouth({
+      open,
+      wide: m.wide,
+      round: m.round,
+      smile: clamp(fc.smile * (1 - 0.7 * m.round), -1, 1),
+      // a grin (cheerful, excited) shows the upper teeth even between words
+      teeth: Math.max(m.teeth, clamp(fc.open * 3, 0, 0.8)),
+      tongue: m.tongue,
+      tuck: m.tuck,
+    });
+    // a real smile lifts the lower lids
+    const lift = cheekLift(fc.smile);
+    for (const l of this.rig.face.lowLids) l.rotation.x = 0.2 - lift;
   }
 
   private updateEyes(dt: number, toCam: number): void {

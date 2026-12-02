@@ -3,9 +3,8 @@ import type { AvatarDto, Clip, Emotion, Gesture, SegmentAction } from '@inductio
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ActionCue, GestureCue, WordCue } from '../avatar/Avatar';
 import type { ClipName } from '../character/controller';
-import { estimateWordMs } from '../character/visemes';
 import { ACTION_TO_CLIPS } from './conversation';
-import { EMOTION_VOICE, narrator } from './narrator';
+import { narrator } from './narrator';
 
 export interface Caption {
   text: string;
@@ -22,7 +21,10 @@ export interface PresenterView {
   gesture: GestureCue | null;
   /** Body actions and extra gestures by clip name (walk in, jump, listen…). */
   action: ActionCue | null;
+  /** True from the first line to the last of a `present` call (pauses between lines included). */
   speaking: boolean;
+  /** True only while the voice is actually making sound: drive the mouth with this. */
+  voiced: boolean;
   mouthCue: number;
   /** The word being spoken now, for lip-sync. */
   word: WordCue | null;
@@ -55,6 +57,7 @@ export function usePresenter(initialEmotion: Emotion = 'FRIENDLY'): Presenter {
     gesture: null,
     action: null,
     speaking: false,
+    voiced: false,
     mouthCue: 0,
     word: null,
     caption: null,
@@ -65,7 +68,7 @@ export function usePresenter(initialEmotion: Emotion = 'FRIENDLY'): Presenter {
   const stop = useCallback(() => {
     run.current += 1;
     narrator.cancel();
-    setView((v) => ({ ...v, speaking: false, word: null, caption: null }));
+    setView((v) => ({ ...v, speaking: false, voiced: false, word: null, caption: null }));
   }, []);
 
   const gesture = useCallback((name: Gesture) => {
@@ -92,12 +95,6 @@ export function usePresenter(initialEmotion: Emotion = 'FRIENDLY'): Presenter {
       const id = run.current;
       for (const segment of segments) {
         if (run.current !== id) return false;
-        // Same 0.5 to 2 clamp the narrator applies to the spoken rate, so the mouth keeps pace.
-        const spoken = Math.max(
-          0.5,
-          Math.min(2, avatar.voice.rate * EMOTION_VOICE[segment.emotion].rate),
-        );
-        const rate = spoken * narrator.pace;
         nonce.current += 1;
         const cue =
           segment.gesture === 'NONE' ? null : { name: segment.gesture, nonce: nonce.current };
@@ -122,23 +119,33 @@ export function usePresenter(initialEmotion: Emotion = 'FRIENDLY'): Presenter {
                 : v,
             );
           },
-          onWord: (wordFrom, wordTo) => {
+          onVoice: (on) => {
+            if (run.current !== id) return;
+            setView((v) => ({ ...v, voiced: on, word: on ? v.word : null }));
+          },
+          onWord: (wordFrom, wordTo, ms) => {
             if (run.current !== id) return;
             const text = segment.text.slice(wordFrom, wordTo);
             setView((v) => ({
               ...v,
               mouthCue: v.mouthCue + 1,
-              word: { text, nonce: v.mouthCue + 1, ms: estimateWordMs(text, rate) },
+              word: { text, nonce: v.mouthCue + 1, ms },
               caption: v.caption ? { ...v.caption, wordFrom, wordTo } : v.caption,
             }));
           },
         });
         if (!finished || run.current !== id) return false;
-        setView((v) => ({ ...v, speaking: false, word: null }));
+        setView((v) => ({ ...v, speaking: false, voiced: false, word: null }));
         if (!(await narrator.wait(280)) || run.current !== id) return false;
       }
       if (run.current !== id) return false;
-      setView((v) => ({ ...v, speaking: false, word: null, emotion: avatar.defaultEmotion }));
+      setView((v) => ({
+        ...v,
+        speaking: false,
+        voiced: false,
+        word: null,
+        emotion: avatar.defaultEmotion,
+      }));
       return true;
     },
     [],

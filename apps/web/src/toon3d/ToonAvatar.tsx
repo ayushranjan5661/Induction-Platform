@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type ReactElement, type ReactNode } from '
 import type { ActionCue, GestureCue, WordCue } from '../avatar/Avatar';
 import { useCue } from '../avatar/useCue';
 import type { ToonLook } from './looks';
-import { ToonPresenter } from './ToonPresenter';
+import { ToonPresenter, type ToonFraming } from './ToonPresenter';
 
 /** Minimum time between scripted gestures, so the hands are not always moving (as in 2D). */
 const GESTURE_GAP_MS = 4000;
@@ -22,6 +22,10 @@ export interface ToonAvatarProps {
   word?: WordCue | null;
   className?: string;
   label?: string;
+  /** Camera framing: full body (default) or a medium shot. */
+  framing?: Exclude<ToonFraming, 'portrait'>;
+  /** Which way to face when standing, in radians (positive: toward the viewer's right). */
+  facing?: number;
   /** Shown when WebGL is not available. */
   fallback?: ReactNode;
   /** Told whether `fallback` is on screen, so its owner can pause it while hidden. */
@@ -38,6 +42,8 @@ export function ToonAvatar({
   word = null,
   className,
   label,
+  framing = 'stage',
+  facing = 0,
   fallback = null,
   onFallbackShown,
   onReady,
@@ -74,6 +80,8 @@ export function ToonAvatar({
     };
   }, [look]);
 
+  useEffect(() => presenter?.setFraming(framing), [presenter, framing]);
+  useEffect(() => presenter?.setRestYaw(facing), [presenter, facing]);
   useEffect(() => presenter?.setEmotion(emotion), [presenter, emotion]);
   useEffect(() => presenter?.setTalking(speaking), [presenter, speaking]);
 

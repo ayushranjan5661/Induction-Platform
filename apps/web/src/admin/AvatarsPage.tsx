@@ -149,7 +149,6 @@ export function AvatarsPage(): ReactElement {
                 emotion={avatar.defaultEmotion}
                 className="h-full w-full"
                 still={live !== avatar.id}
-                flat
               />
             </div>
             <div className="p-4">
@@ -289,10 +288,10 @@ function AvatarForm({
 
           <Field
             label="Presented as"
-            hint="3D cartoon builds the character above in 3D and walks, gestures and talks like a person; it needs no files. Realistic 3D needs the model files in apps/web/public/avatars3d and shows the 3D cartoon until they are added. Thumbnails always show the 2D character."
+            hint="Every presenter is 3D. The 3D cartoon builds the character above in 3D and walks, gestures and talks like a person; it needs no files. Realistic 3D needs the model files in apps/web/public/avatars3d and shows the 3D cartoon until they are added."
           >
             <Select
-              value={form.appearance.realistic ?? (form.appearance.toon3d === false ? '' : 'toon')}
+              value={form.appearance.realistic ?? 'toon'}
               onChange={(e) => {
                 const v = e.target.value;
                 setForm({
@@ -301,13 +300,12 @@ function AvatarForm({
                     ...form.appearance,
                     realistic: v === 'male' || v === 'female' ? v : undefined,
                     // A realistic model falls back to the 3D cartoon when its files are missing.
-                    toon3d: v !== '',
+                    toon3d: true,
                   },
                 });
               }}
             >
               <option value="toon">3D cartoon character</option>
-              <option value="">2D character</option>
               <option value="female">Realistic 3D person (female model)</option>
               <option value="male">Realistic 3D person (male model)</option>
             </Select>

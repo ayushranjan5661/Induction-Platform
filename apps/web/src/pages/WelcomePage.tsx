@@ -3,8 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type ReactElement } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Avatar } from '../avatar/Avatar';
-import { ModuleList } from '../components/ModuleList';
-import { Button, ErrorNote, Loading } from '../components/ui';
+import { ErrorNote, Loading } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { useLogout } from '../lib/auth';
 import { sfx } from '../speech/sfx';
@@ -33,7 +32,6 @@ export function WelcomePage(): ReactElement {
   }
 
   const { firstName, modules, position } = induction.data;
-  const done = modules.filter((m) => m.progress === 'COMPLETED').length;
   const host = modules[0]?.avatar;
   const finished = position.status === 'COMPLETED';
   const start = () => {
@@ -70,42 +68,41 @@ export function WelcomePage(): ReactElement {
               ? 'You have completed your induction. Open your summary to see how you did.'
               : 'Our presenters will walk you through the company, one short module at a time. Your place is saved, so you can stop and pick up later.'}
           </p>
-          <div className="mt-8 flex flex-wrap items-center gap-4">
-            <Button
-              variant="primary"
-              className="!bg-white !px-8 !py-4 !text-lg !text-brand-900 hover:!bg-blue-50"
+          <div className="mt-8 grid gap-4 sm:grid-cols-2">
+            <button
+              type="button"
               onClick={start}
+              className="group rounded-2xl bg-white p-5 text-left text-brand-900 shadow-lg transition hover:-translate-y-0.5 hover:bg-blue-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-white/60"
             >
-              {finished
-                ? 'View your summary'
-                : position.status === 'IN_PROGRESS'
-                  ? 'Resume induction'
-                  : 'Start induction'}
-            </Button>
-            <span className="text-blue-200">
-              {done} of {modules.length} modules completed
-            </span>
+              <span className="text-2xl" aria-hidden>
+                🎬
+              </span>
+              <span className="mt-2 block text-lg font-semibold">Attend induction session</span>
+              <span className="mt-1 block text-sm text-slate-600">
+                {finished
+                  ? 'You have finished: view your summary'
+                  : position.status === 'IN_PROGRESS'
+                    ? 'Resume where you left off'
+                    : 'Meet our presenters, module by module'}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                sfx.click();
+                navigate('/policy-chat');
+              }}
+              className="group rounded-2xl border border-white/30 bg-white/10 p-5 text-left text-white shadow-lg transition hover:-translate-y-0.5 hover:bg-white/20 focus:outline-none focus-visible:ring-4 focus-visible:ring-white/60"
+            >
+              <span className="text-2xl" aria-hidden>
+                💬
+              </span>
+              <span className="mt-2 block text-lg font-semibold">Interact with Policy Chatbot</span>
+              <span className="mt-1 block text-sm text-blue-100">
+                Ask questions about leave, conduct and other policies
+              </span>
+            </button>
           </div>
-          <div className="mt-5 h-2.5 overflow-hidden rounded-full bg-white/15">
-            <div
-              className="h-full rounded-full bg-emerald-400 transition-all"
-              style={{ width: `${(done / Math.max(1, modules.length)) * 100}%` }}
-            />
-          </div>
-          {done > 0 && (
-            <div className="mt-8">
-              <h2 className="mb-3 text-sm font-semibold uppercase tracking-widest text-blue-200">
-                Your modules
-              </h2>
-              <ModuleList
-                modules={modules}
-                position={position}
-                onReplay={(id) => navigate(`/induction?module=${encodeURIComponent(id)}`)}
-                onContinue={() => navigate('/induction')}
-                onPlayFromStart={() => navigate('/induction?from=start')}
-              />
-            </div>
-          )}
         </section>
 
         {host && (

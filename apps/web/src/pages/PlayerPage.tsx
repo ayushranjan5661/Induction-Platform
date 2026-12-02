@@ -13,7 +13,7 @@ import type {
   StepDto,
 } from '@induction/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, animate, motion } from 'framer-motion';
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Avatar } from '../avatar/Avatar';
@@ -25,6 +25,12 @@ import { useSound } from '../speech/settings';
 import { sfx } from '../speech/sfx';
 import { ModuleList } from '../components/ModuleList';
 import { usePresenter, type Caption } from '../speech/usePresenter';
+import { StageScene, sceneForModule, type SceneName } from '../stage/StageScene';
+
+/** The presenter turns about 15 degrees toward the content on the right. */
+const FACE_CONTENT = 0.26;
+/** Each step pushes in slowly by this much. */
+const PUSH_IN = 1.03;
 
 const REDUCED_MOTION =
   typeof window !== 'undefined' &&
@@ -161,6 +167,28 @@ export function PlayerPage(): ReactElement {
   const data = induction.data;
   const latest = useRef({ steps, idx, step, cursor, replay, chain, avatar, mod, data });
   latest.current = { steps, idx, step, cursor, replay, chain, avatar, mod, data };
+
+  // Side-by-side layout (presenter left, content right) from the md breakpoint up.
+  const wide = useMediaQuery('(min-width: 768px)');
+
+  // Slow push-in on the presenter during each step: ease back, then creep in.
+  const pushRef = useRef<HTMLDivElement>(null);
+  const pushStep = step?.id;
+  useEffect(() => {
+    const el = pushRef.current;
+    if (!el || !pushStep || REDUCED_MOTION) return;
+    let forward: { stop: () => void } | null = null;
+    let live = true;
+    const back = animate(el, { scale: 1 }, { duration: 0.3 });
+    void back.then(() => {
+      if (live) forward = animate(el, { scale: PUSH_IN }, { duration: 24, ease: 'linear' });
+    });
+    return () => {
+      live = false;
+      back.stop();
+      forward?.stop();
+    };
+  }, [pushStep, started]);
 
   /** Marks the current step done and moves to wherever the server says is next. */
   const completing = useRef<string | null>(null);
@@ -381,17 +409,26 @@ export function PlayerPage(): ReactElement {
     });
   }, []);
 
+  const fullscreen = useFullscreen();
+  const toggleFullscreen = fullscreen.toggle;
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const tag = (event.target as HTMLElement | null)?.tagName;
-      if (event.code === 'Space' && tag !== 'BUTTON' && tag !== 'INPUT' && tag !== 'TEXTAREA') {
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+      }
+      if (event.code === 'Space' && tag !== 'BUTTON') {
         event.preventDefault();
         togglePause();
+      } else if (event.code === 'KeyF' && !event.repeat) {
+        event.preventDefault();
+        toggleFullscreen();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [togglePause]);
+  }, [togglePause, toggleFullscreen]);
 
   const answer = async (optionId: string) => {
     if (!question || !avatar || answering || question.resolved) return;
@@ -407,10 +444,10 @@ export function PlayerPage(): ReactElement {
       const correct = res.result === 'CORRECT';
       if (correct) {
         sfx.correct();
-        act('jump', 'cheer');
+        act('nod', 'thumbsUp');
       } else {
         sfx.wrong();
-        act('scratchHead');
+        act('think');
       }
       setPicked(optionId);
       setFeedback(res);
@@ -446,8 +483,8 @@ export function PlayerPage(): ReactElement {
 
   if (induction.isError || stepsQuery.isError) {
     return (
-      <Shell theme="#1E3A8A">
-        <div className="m-auto max-w-md rounded-2xl bg-white/10 p-6 text-center">
+      <Shell scene="office">
+        <div className="m-auto max-w-md rounded-2xl bg-ink-950/85 p-6 text-center backdrop-blur">
           <p>{errorMessage(induction.error ?? stepsQuery.error)}</p>
           <Link to="/welcome" className="mt-4 inline-block underline">
             Back to the overview
@@ -458,8 +495,10 @@ export function PlayerPage(): ReactElement {
   }
   if (!steps || !step || !avatar || !mod || !induction.data) {
     return (
-      <Shell theme="#1E3A8A">
-        <p className="m-auto text-blue-100">Setting the stage…</p>
+      <Shell scene="office">
+        <p className="m-auto rounded-full bg-ink-950/75 px-5 py-2 text-blue-100 backdrop-blur">
+          Setting the stage…
+        </p>
       </Shell>
     );
   }
@@ -467,13 +506,12 @@ export function PlayerPage(): ReactElement {
   const theme = avatar.themeColor;
   const onStage = speaker ?? avatar;
   const view = presenter.view;
-  const questionOpen = question !== null;
   const modules = induction.data.modules;
 
   return (
-    <Shell theme={theme}>
+    <Shell scene={sceneForModule(mod.order)}>
       {/* Top bar */}
-      <header className="relative z-20 border-b border-white/[0.06] bg-ink-950/40 backdrop-blur-sm">
+      <header className="relative z-20 border-b border-white/[0.06] bg-ink-950/85 backdrop-blur">
         <div className="flex items-center justify-between gap-4 px-6 pb-3 pt-4">
           <div className="flex min-w-0 items-center gap-3">
             <span
@@ -516,95 +554,128 @@ export function PlayerPage(): ReactElement {
         </div>
         <div className="h-[3px] w-full bg-white/[0.06]" aria-hidden>
           <div
-            className="h-full bg-gradient-to-r from-brand-cyan to-brand-cyan-light transition-all duration-500"
-            style={{ width: `${((idx + 1) / steps.length) * 100}%` }}
+            className="h-full transition-all duration-500"
+            style={{ width: `${((idx + 1) / steps.length) * 100}%`, backgroundColor: theme }}
           />
         </div>
       </header>
 
-      {/* Stage */}
-      <div className="relative z-10 flex min-h-0 flex-1 flex-col">
-        <div className="pointer-events-none relative z-10 flex flex-col items-center px-6 pt-6 text-center">
-          <span className="rounded-full border border-white/10 bg-white/5 px-3 py-0.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-300">
-            Step {idx + 1} of {steps.length}
-          </span>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white sm:text-3xl">
-            {step.title}
-          </h1>
-        </div>
+      {/* Stage: the presenter on the left (centred at 30% of the width), content on the right.
+          On narrow screens the presenter is on top and the content below. */}
+      <div className="relative z-10 min-h-0 flex-1">
+        {/* Step title: a small chip at the top left that fades after a few seconds. */}
+        <AnimatePresence>
+          <motion.div
+            key={step.id}
+            className="pointer-events-none absolute left-4 top-3 z-30 sm:left-6"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: [0, 1, 1, 0] }}
+            exit={{ opacity: 0, transition: { duration: 0.3 } }}
+            transition={{ duration: 3.6, times: [0, 0.08, 0.85, 1] }}
+          >
+            <div className="flex items-center gap-2 rounded-full border border-white/10 bg-ink-950/75 py-1 pl-1.5 pr-3.5 shadow-lg backdrop-blur-md">
+              <span
+                className="rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums text-white"
+                style={{ backgroundColor: theme }}
+              >
+                {idx + 1}/{steps.length}
+              </span>
+              <h1 className="text-sm font-semibold text-white">{step.title}</h1>
+            </div>
+          </motion.div>
+        </AnimatePresence>
 
-        <motion.div
-          className="relative flex min-h-0 flex-1 justify-center"
-          animate={{ x: questionOpen || ackOpen ? '-24%' : '0%' }}
-          transition={{ type: 'spring', stiffness: 70, damping: 16 }}
-        >
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={onStage.id}
-              className="relative flex h-full w-full max-w-3xl flex-col items-center"
-              initial={{ opacity: 0, y: 60 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 40 }}
-              transition={{ duration: 0.45 }}
-            >
-              <div className="relative min-h-0 w-full flex-1 pt-2">
-                {/* Floor under the feet (the character's floor sits 30/770 of the box above its bottom). */}
-                <div
-                  className="pointer-events-none absolute bottom-[3.9%] left-1/2 h-14 w-[min(30rem,75%)] -translate-x-1/2 translate-y-1/2 rounded-[50%] opacity-45 blur-2xl"
-                  style={{ backgroundColor: theme }}
-                  aria-hidden
-                />
-                <div
-                  className="pointer-events-none absolute bottom-[3.9%] left-1/2 h-px w-[min(40rem,95%)] -translate-x-1/2 bg-gradient-to-r from-transparent via-white/25 to-transparent"
-                  aria-hidden
-                />
+        {/* Presenter */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-[50%] md:inset-y-0 md:left-0 md:h-auto md:w-[60%]">
+          {/* A soft pool of light behind the presenter draws the eye to them. */}
+          <div
+            className="absolute inset-x-[10%] bottom-0 top-[6%] rounded-[50%] bg-[radial-gradient(ellipse_at_50%_45%,rgba(255,250,235,0.34),rgba(255,250,235,0.1)_45%,transparent_70%)]"
+            aria-hidden
+          />
+          {/* Soft contact shadow: the presenter's floor sits 4% of the box above its bottom. */}
+          <div
+            className="absolute bottom-[4%] left-1/2 h-6 w-[min(10rem,34%)] -translate-x-1/2 translate-y-1/2 rounded-[50%] bg-black/40 blur-md"
+            aria-hidden
+          />
+          {/* Slow push-in during each step (restarted per step). */}
+          <div ref={pushRef} className="absolute inset-0 origin-[50%_60%]">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={onStage.id}
+                className="absolute inset-0"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.3 }}
+              >
                 <Avatar
                   avatar={onStage}
                   emotion={view.emotion}
                   gesture={view.gesture}
                   action={view.action}
-                  speaking={view.speaking && !paused}
+                  speaking={view.voiced && !paused}
                   mouthCue={view.mouthCue}
                   word={view.word}
-                  className="h-full w-full drop-shadow-[0_20px_30px_rgba(0,0,0,0.45)]"
+                  framing="stage"
+                  facing={wide ? FACE_CONTENT : 0}
+                  className="h-full w-full drop-shadow-[0_10px_24px_rgba(0,0,0,0.35)]"
                 />
-              </div>
-              <div className="mb-3 mt-3 flex items-center gap-2 rounded-full border border-white/10 bg-ink-900/80 py-1 pl-1.5 pr-4 text-sm shadow-lg backdrop-blur">
-                <span
-                  className="flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold text-white"
-                  style={{ backgroundColor: theme }}
-                  aria-hidden
-                >
-                  {onStage.name.charAt(0)}
-                </span>
-                <span className="font-semibold text-white">{onStage.name}</span>
-                <span className="text-slate-400">{onStage.title}</span>
-              </div>
-            </motion.div>
+              </motion.div>
+            </AnimatePresence>
+          </div>
+          {/* Name tag: a lower third that stays on screen; it slides in again when another
+              presenter takes over. */}
+          <AnimatePresence mode="wait">
+            {!card && (
+              <motion.div
+                key={onStage.id}
+                className="absolute bottom-3 left-4 z-10 sm:left-6 md:bottom-6"
+                initial={{ opacity: 0, x: -24 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -24 }}
+                transition={{ duration: 0.35 }}
+              >
+                <div className="flex items-stretch overflow-hidden rounded-lg shadow-xl">
+                  <span className="w-1.5" style={{ backgroundColor: theme }} aria-hidden />
+                  <div className="bg-ink-950/85 px-4 py-2 backdrop-blur">
+                    <p className="text-base font-semibold leading-tight text-white">
+                      {onStage.name}
+                    </p>
+                    <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-slate-300">
+                      {onStage.title}
+                    </p>
+                  </div>
+                </div>
+              </motion.div>
+            )}
           </AnimatePresence>
-        </motion.div>
+        </div>
 
-        <AnimatePresence>
-          {question && (
-            <QuestionPanel
-              key={question.id}
-              question={question}
-              feedback={feedback}
-              picked={picked}
-              busy={answering}
-              onAnswer={(id) => void answer(id)}
-              onContinue={() => void complete(questionStep.current)}
-            />
-          )}
-          {ackOpen && step.ackText && (
-            <AckPanel key="ack" text={step.ackText} onConfirm={acknowledge} />
-          )}
-        </AnimatePresence>
+        {/* Content: the question or acknowledgment panel. */}
+        <div className="absolute inset-x-4 bottom-2 top-[51%] z-20 flex items-start justify-center md:inset-x-auto md:bottom-4 md:left-[45%] md:right-[3%] md:top-14 md:items-center">
+          <AnimatePresence mode="wait">
+            {question ? (
+              <QuestionPanel
+                key={question.id}
+                question={question}
+                feedback={feedback}
+                picked={picked}
+                busy={answering}
+                onAnswer={(id) => void answer(id)}
+                onContinue={() => void complete(questionStep.current)}
+              />
+            ) : ackOpen && step.ackText ? (
+              <AckPanel key="ack" text={step.ackText} onConfirm={acknowledge} />
+            ) : null}
+          </AnimatePresence>
+        </div>
       </div>
 
       {/* Captions */}
       <div className="relative z-20 flex min-h-16 items-end justify-center px-6 pb-3">
-        {sound.captions && view.caption && !card && <Captions caption={view.caption} />}
+        {sound.captions && view.caption && !card && (
+          <Captions caption={view.caption} accent={theme} />
+        )}
       </div>
 
       {error && (
@@ -688,6 +759,18 @@ export function PlayerPage(): ReactElement {
             <Icon name="cc" />
             Captions
           </ToggleChip>
+          {fullscreen.supported && (
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              aria-pressed={fullscreen.active}
+              aria-label={fullscreen.active ? 'Exit full screen' : 'Full screen'}
+              title={fullscreen.active ? 'Exit full screen (F)' : 'Full screen (F)'}
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-slate-200 hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan-light"
+            >
+              <Icon name={fullscreen.active ? 'exitFullscreen' : 'fullscreen'} />
+            </button>
+          )}
         </div>
       </footer>
 
@@ -803,48 +886,67 @@ export function PlayerPage(): ReactElement {
 
 /* ------------------------------------------------------------------ */
 
-function Shell({ theme, children }: { theme: string; children: React.ReactNode }): ReactElement {
+function useMediaQuery(query: string): boolean {
+  const get = () => typeof window !== 'undefined' && window.matchMedia?.(query).matches === true;
+  const [on, setOn] = useState(get);
+  useEffect(() => {
+    const mq = window.matchMedia?.(query);
+    if (!mq) return;
+    const sync = () => setOn(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, [query]);
+  return on;
+}
+
+function Shell({ scene, children }: { scene: SceneName; children: React.ReactNode }): ReactElement {
   return (
-    <div
-      className="relative flex h-screen flex-col overflow-hidden bg-ink-950 text-white transition-[background] duration-700"
-      style={{
-        // Neutral navy stage; the presenter's colour is only a soft spotlight, never a wash.
-        background: `radial-gradient(ellipse 45% 55% at 50% 42%, ${theme}26 0%, transparent 70%), radial-gradient(ellipse 70% 50% at 50% 0%, #1b2a48 0%, transparent 70%), linear-gradient(180deg, #0a1326 0%, #0b1428 60%, #070c1a 100%)`,
-      }}
-    >
-      {/* Faint dot grid for depth, fading out toward the edges. */}
-      <div
-        className="pointer-events-none absolute inset-0 opacity-[0.35] [background-image:radial-gradient(rgba(255,255,255,0.07)_1px,transparent_1px)] [background-size:28px_28px] [mask-image:radial-gradient(ellipse_70%_60%_at_50%_45%,black,transparent)]"
-        aria-hidden
-      />
-      <div
-        className="stage-blob left-[12%] top-[22%] h-64 w-64"
-        style={{ backgroundColor: '#009ada', opacity: 0.08 }}
-      />
-      <div
-        className="stage-blob right-[12%] top-[34%] h-64 w-64 [animation-delay:-8s]"
-        style={{ backgroundColor: theme, opacity: 0.08 }}
-      />
+    <div className="relative flex h-screen flex-col overflow-hidden bg-ink-950 text-white">
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+        {/* Illustrated backdrop; crossfades when the module changes scene. */}
+        <AnimatePresence initial={false}>
+          <motion.div
+            key={scene}
+            className="absolute inset-0"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.9 }}
+          >
+            {/* Softened (blurred, less saturated) so the presenter and content stand out;
+                scaled a little so the blur has no soft edges. */}
+            <div className="absolute inset-0 scale-[1.04] [filter:blur(5px)_saturate(0.75)]">
+              <StageScene scene={scene} />
+            </div>
+          </motion.div>
+        </AnimatePresence>
+        {/* Soft vignette */}
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_40%_50%,transparent_50%,rgba(6,10,24,0.55)_100%)]" />
+        {/* Soft shade at the top and bottom so the bars, title and captions stay readable. */}
+        <div className="absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-ink-950/45 to-transparent" />
+        <div className="absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-ink-950/50 to-transparent" />
+      </div>
       {children}
     </div>
   );
 }
 
-function Captions({ caption }: { caption: Caption }): ReactElement {
+function Captions({ caption, accent }: { caption: Caption; accent: string }): ReactElement {
   const { text, from, to, wordFrom, wordTo } = caption;
   const hasWord = wordTo > wordFrom && wordFrom >= from && wordTo <= to;
   return (
     <p
       aria-live="off"
-      className="max-w-3xl rounded-xl border border-white/10 bg-ink-950/75 px-5 py-2.5 text-center text-lg leading-snug shadow-xl backdrop-blur"
+      className="line-clamp-2 w-full px-5 py-2 text-center text-base font-medium leading-snug [text-shadow:0_1px_2px_rgba(0,0,0,0.9),0_0_10px_rgba(0,0,0,0.7)] md:w-[60%] md:text-lg"
     >
       {hasWord ? (
         <>
           <span className="text-white">{text.slice(from, wordFrom)}</span>
-          <span className="rounded bg-amber-300 px-0.5 text-slate-900">
+          <span className="font-semibold" style={{ color: accent, filter: 'brightness(1.35)' }}>
             {text.slice(wordFrom, wordTo)}
           </span>
-          <span className="text-white/60">{text.slice(wordTo, to)}</span>
+          <span className="text-white/85">{text.slice(wordTo, to)}</span>
         </>
       ) : (
         text.slice(from, to)
@@ -853,7 +955,49 @@ function Captions({ caption }: { caption: Caption }): ReactElement {
   );
 }
 
-type IconName = 'play' | 'pause' | 'replay' | 'prev' | 'next' | 'volume' | 'muted' | 'cc' | 'list';
+type IconName =
+  | 'play'
+  | 'pause'
+  | 'replay'
+  | 'prev'
+  | 'next'
+  | 'volume'
+  | 'muted'
+  | 'cc'
+  | 'list'
+  | 'fullscreen'
+  | 'exitFullscreen';
+
+/**
+ * Full screen for the whole player page. Tracks the browser's own state, so pressing Esc
+ * keeps the button in step, and leaves full screen when the player closes (e.g. "Save and exit").
+ * Hidden where the browser can't do it (iPhone Safari).
+ */
+function useFullscreen(): { supported: boolean; active: boolean; toggle: () => void } {
+  const supported = typeof document !== 'undefined' && document.fullscreenEnabled === true;
+  const [active, setActive] = useState(
+    () => typeof document !== 'undefined' && document.fullscreenElement !== null,
+  );
+
+  useEffect(() => {
+    if (!supported) return;
+    const onChange = () => setActive(document.fullscreenElement !== null);
+    document.addEventListener('fullscreenchange', onChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onChange);
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    };
+  }, [supported]);
+
+  const toggle = useCallback(() => {
+    if (!supported) return;
+    // Refused requests (no user gesture, browser policy) just leave the page as it is.
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    else void document.documentElement.requestFullscreen().catch(() => undefined);
+  }, [supported]);
+
+  return { supported, active, toggle };
+}
 
 /** Small line icons so every control matches (emoji render differently on each OS). */
 function Icon({ name }: { name: IconName }): ReactElement {
@@ -910,6 +1054,8 @@ function Icon({ name }: { name: IconName }): ReactElement {
         <circle cx="4.5" cy="17.5" r="1.2" fill="currentColor" />
       </>
     ),
+    fullscreen: <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />,
+    exitFullscreen: <path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" />,
   };
   return (
     <svg
@@ -981,7 +1127,7 @@ function ToggleChip({
 }
 
 const sidePanel =
-  'absolute right-4 top-14 z-20 max-h-[calc(100%-4rem)] w-[min(30rem,calc(100%-2rem))] overflow-y-auto rounded-2xl bg-white p-5 text-slate-900 shadow-2xl lg:right-[6%]';
+  'max-h-full w-full max-w-[34rem] overflow-y-auto rounded-2xl bg-white p-5 text-slate-900 shadow-2xl';
 
 function QuestionPanel({
   question,

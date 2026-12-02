@@ -76,6 +76,41 @@ Version 1.1 · 25 November 2026
 > - **Order of preference:** realistic model (if its files exist) > 3D cartoon > 2D drawing. **Every presenter is a 3D cartoon by default** (founders included, as generic cartoons, never likenesses); an admin can choose "2D character" on the Presenters page (`toon3d: false`). Thumbnails, the Presenters page card grid and devices without WebGL show 2D.
 > - **Dev lab** at `/dev/toon3d` (development only): character picker, moves, gestures, emotions, talk; `?bare&c=<id>&act=<names>&t=<s>` freezes a frame for screenshots.
 
+> **Changes from v1.9 (requested 30 Nov 2026, "no 2D anywhere, 3D avatar; work on mouth movement, face look, clothes"):**
+>
+> - **Every presenter is 3D everywhere.** The "2D character" choice is removed from the Presenters page (`toon3d: false` is ignored). Thumbnails, the Presenters card grid and the character picker show still 3D pictures, rendered one at a time by a short-lived presenter and cached for the session (`toon3d/snapshot.ts`, `ToonStill.tsx`), so a page of thumbnails never holds more than one extra WebGL context. The 2D drawing remains only as the fallback without WebGL.
+> - **Mouth** (`toon3d/face.logic.ts`, tested): a real opening between upper and lower lips, rebuilt from every viseme field (open, wide, round, teeth, tongue, tuck): upper teeth and tongue inside the opening, rounded lips for O/U/W, teeth on the lower lip for F/V, lips pressed for M/B/P, the chin dropping with the jaw, a grin showing teeth, dimples on a big smile and a lower-lip shadow. Lips close faster than they open. Without word timing the mouth cycles through plausible shapes instead of a sine wave.
+> - **Face:** lower lids that the cheeks lift on a real smile, lids built on a unit sphere so a blink covers the whole eye, eyes slightly more open, a darker iris rim and a second catch-light, a softer nose with nostrils, and a cool rim light.
+> - **Voice and mouth in step** (`speech/lipTiming.ts`, tested). The mouth moves only while the voice is actually sounding (`PresenterView.voiced`, from the utterance's start and end), so it is still before speech begins and between sentences. Each word's mouth time comes from the voice's own pace, learned per voice from the gaps between reported words and from each sentence's real length (pauses left out). Voices that report no words get a word clock that steps through the real words of the sentence at that learned pace, so the mouth shapes follow the actual text. Between words the lips rest instead of babbling.
+> - **Clothes:** jackets get lapels, a breast pocket, pocket flaps, buttons, a shirt collar, placket and buttons, and a belt with buckle; pullovers and hoodies get raglan seams and a ribbed hem; sleeves fold at the elbow; trousers get a pressed crease, fly and front pockets; skirts get pleats.
+
+> **Changes from v1.11 (requested 2 Dec 2026, "build my 3D character like these game characters"):**
+>
+> - **Semi-realistic 3D presenters.** The 3D cartoon (`toon3d`) moves from a big-headed cartoon to game-art proportions. The reference screenshots were used only for general traits; no game character, logo, weapon or tattoo is copied, and presenters stay fictional.
+>   - **Figure:** about 1.62 m tall, with the head about 1/6.6 of the height, a short neck and a compact torso. Legs are 0.36 + 0.36 m (`GAIT`), and walking speed, cadence and reach are rescaled to match. The shoulders are flatter, the upper arm 0.27 m and the forearm 0.24 m, so fingertips reach mid-thigh. Women have narrower shoulders and a slimmer neck.
+>   - **Face:** a sculpted head (`build.ts`, `skull` and `relief`). It has a brow ridge, eye sockets, cheekbones (with hollows below on men), temples, a nose with a bridge, tip and nostril wings, a muzzle, lips, a chin and, on men, a jaw angle. The face divides into thirds (brows, nose base, chin). Eyes are adult-sized and set in their sockets, with a lid crease, a resting upper lid over the iris, finer lashes and smaller catch-lights. Brows lie on the ridge, full at the inner end. Other details are smile lines, ears flat to the head (helix rim, shaded bowl, lobe), and a faint stubble shadow on men without a beard. The mouth logic (`face.logic.ts`) is unchanged and mapped onto the new face (`mp`).
+>   - **Neck and hair:** neck muscles, and an Adam's apple on men. Hair sits closer to the head, with an adult hairline (receding slightly at the temples on men) and fine strands in two shades for texture.
+>   - **Clothes:** a new `shirt` top, an open short shirt over a tee with a camp collar, buttons, a breast pocket and sleeves rolled to the elbow (Liam and Lucas). Trousers are full length with a break over the shoe, shoes are lower and narrower, and skirts are knee length.
+>   - **Rendering:** soft shading from a smooth light ramp and thin outlines instead of flat cel bands and thick ink. The stage frame is 1.8 m; portraits frame the head and shoulders more tightly.
+
+> **Changes from v1.10 (requested 2 Dec 2026, "candidate gets two options: attend induction session and policy chatbot"):**
+>
+> - **Two choices on the candidate welcome page (`/welcome`):** "Attend induction session" (start, resume or summary, as before) and "Interact with Policy Chatbot" (`/policy-chat`).
+> - **Policy chatbot (a text-only first part of Phase 2 "Ask the Avatar").** `POST /policy-chat` (candidates only) takes a question and up to 6 earlier turns. It answers **only from published content**: the narration and acknowledgment text of PUBLISHED modules. Quiz questions are never included, so it cannot give away answers. Retrieval is keyword ranking (`learner/policy-chat.logic.ts`, tested), because pgvector is still not enabled. Azure OpenAI writes a short answer from the matching passages (data only, injection guard, no personal details) and names its sources. Without Azure OpenAI, or if the call fails, the bot shows the best-matching passage instead. Questions that try to change its instructions are refused, and questions the content does not cover are sent to HR. Nothing is stored (the chat history stays in the browser) and each candidate can ask 12 questions a minute. The host presenter can read answers aloud through the browser's voices. No WebRTC avatar and no new dependency.
+
+> **Changes from v1.12 (requested 2 Dec 2026, "male avatars should look male, female avatars female"):**
+>
+> - **Body by figure** (`toon3d/figure.logic.ts`, tested): men have a V-taper (broad shoulders and chest over narrow hips), thicker neck, arms and wrists, larger hands and feet, and trainers. Women have narrower, softer shoulders, a defined waist over wider hips, a modest bust (the top's cloth swells over it and its details follow), slimmer arms and shaped calves, smaller hands with slender fingers, a slightly smaller head, larger eyes, fuller lips, a smaller nose, a softer jaw, and slim flats with a low block heel (bare ankle under trousers).
+> - **Posture and walk by figure:** men stand wider, swing their arms wider and turn their shoulders more; women stand with feet closer and the weight resting on one leg, a slight head tilt, arms carried closer, and walk with steps near one line and more hip sway and roll.
+> - **Details:** nails (rose-tinted on women), women's jackets and shirts button on the other side.
+> - **Figure follows the voice:** a presenter with no figure set gets a female body for a female voice and a male body for a male voice (3D and the 2D fallback).
+
+> **Changes from v1.13 (requested 2 Dec 2026, "every avatar has different clothes, not always a hoodie or jacket"):**
+>
+> - **More 3D tops** (`ToonTop`, `toon3d/looks.ts`, drawn in `toon3d/build.ts`): besides the jacket (blazer, varsity, zip hoodie), open shirt and pullover (crew neck, hoodie), there are a crew sweater with the shirt collar showing, polo and tee (short sleeves), turtleneck, button-up shirt with an optional tie, V-neck sweater vest over a long-sleeve shirt, and an open cardigan over a tee.
+> - **The 20 characters' clothes are spread across these:** 3 jackets and 2 hoodies (was 13), the rest one or two each.
+> - **Built presenters:** the appearance's `top` maps to its own 3D garment (polo, tee, sweater, shirt as button-up, jacket, vest) instead of jacket or pullover.
+
 ---
 
 ## 0. Instructions for Claude
@@ -431,6 +466,7 @@ Notes:
 | `/`              | Welcome: greeting by first name, module overview, start/resume button |
 | `/induction`     | Player                                                                |
 | `/complete`      | Completion: summary, key takeaways, next steps, feedback form         |
+| `/policy-chat`   | Policy chatbot: questions answered from published induction content   |
 
 ### Player requirements
 

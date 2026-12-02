@@ -5,6 +5,8 @@
  * keep the same pace and the induction still plays.
  */
 import type { AvatarDto, Emotion } from '@induction/shared';
+import { estimateWordMs } from '../character/visemes';
+import { PaceModel, pauseAfter, planWords, wordWeight } from './lipTiming';
 import { effectiveVolume } from './settings';
 
 type VoiceProfile = AvatarDto['voice'];
@@ -30,8 +32,13 @@ const MALE_HINTS =
 export interface SpeakCallbacks {
   /** A sentence starts: its character range within the full text. */
   onSentence?: (start: number, end: number) => void;
-  /** A word starts: its character range within the full text. */
-  onWord?: (start: number, end: number) => void;
+  /**
+   * A word starts: its character range within the full text, and how long the mouth should
+   * take over it (ms), from the voice's learned pace.
+   */
+  onWord?: (start: number, end: number, ms: number) => void;
+  /** The voice starts (true) or stops (false) making sound: between sentences it is silent. */
+  onVoice?: (on: boolean) => void;
 }
 
 const synth = (): SpeechSynthesis | null =>
@@ -63,6 +70,17 @@ class Narrator {
   private current: SpeechSynthesisUtterance | null = null;
   /** Dev only: plays faster so a full run-through can be checked quickly. */
   private speed = 1;
+  /** Each voice's real speaking pace, learned as it talks, for lip-sync timing. */
+  private readonly paceModel = new PaceModel();
+  /** Time spent paused so far, so measured durations leave pauses out. */
+  private pausedTotal = 0;
+  private pausedSince = 0;
+
+  /** A clock that stands still while paused. */
+  private activeNow(): number {
+    const now = performance.now();
+    return now - this.pausedTotal - (this.paused ? now - this.pausedSince : 0);
+  }
 
   constructor() {
     const s = synth();
@@ -139,16 +157,16 @@ class Narrator {
     rate: number,
     cb: SpeakCallbacks,
   ): Promise<boolean> {
-    const pattern = /\S+/g;
-    let match: RegExpExecArray | null;
-    while ((match = pattern.exec(text)) !== null) {
-      const word = match[0];
-      cb.onWord?.(offset + match.index, offset + match.index + word.length);
-      const pause = /[.!?]$/.test(word) ? 260 : /[,;:]$/.test(word) ? 140 : 0;
-      const ok = await this.wait((230 + word.length * 22 + pause) / rate);
-      if (!ok) return false;
+    cb.onVoice?.(true);
+    try {
+      for (const w of planWords(text)) {
+        cb.onWord?.(offset + w.start, offset + w.end, estimateWordMs(w.text, rate * this.speed));
+        if (!(await this.wait(w.weight / rate))) return false;
+      }
+      return true;
+    } finally {
+      cb.onVoice?.(false);
     }
-    return true;
   }
 
   private utter(
@@ -174,11 +192,54 @@ class Narrator {
       let settled = false;
       let watchdog = 0;
       let ceiling = 0;
-      const finish = (result: 'ok' | 'cancelled' | 'failed') => {
+      // Lip-sync timing. `real` turns on at the first word the voice reports; until then (and
+      // for voices that never report words) a word clock steps through the text at the voice's
+      // learned pace.
+      const key = voice?.name ?? 'default';
+      const plan = planWords(text);
+      let real = false;
+      let clock = 0;
+      let next = 0;
+      let startedAt = 0;
+      let lastWord: { text: string; at: number } | null = null;
+      const tick = () => {
+        if (settled || real || token !== this.token) return;
+        if (this.paused) {
+          clock = window.setTimeout(tick, 60);
+          return;
+        }
+        const w = plan[next];
+        if (!w) return;
+        next += 1;
+        clockWord = w.start;
+        cb.onWord?.(offset + w.start, offset + w.end, this.paceModel.wordMs(key, w.text, rate));
+        clock = window.setTimeout(tick, this.paceModel.slotMs(key, w.text, rate));
+      };
+      /** The word the clock cued last (start index), so a boundary for it is not cued twice. */
+      let clockWord = -1;
+      const finish = (result: 'ok' | 'cancelled' | 'failed', timedOut = false) => {
         if (settled) return;
         settled = true;
         window.clearTimeout(watchdog);
         window.clearTimeout(ceiling);
+        window.clearTimeout(clock);
+        if (started) {
+          cb.onVoice?.(false);
+          // learn the voice's pace from the whole sentence (its last pause is not spoken); not
+          // from a cancelled sentence (some browsers fire `onend` on cancel) or one cut off by
+          // the ceiling (its length is the ceiling's, not the voice's)
+          if (result === 'ok' && !timedOut && token === this.token && plan.length) {
+            const last = plan[plan.length - 1]!;
+            const weight = plan.reduce((a, w) => a + w.weight, 0) - pauseAfter(last.text);
+            this.paceModel.observe(
+              key,
+              weight,
+              this.activeNow() - startedAt,
+              rate,
+              real ? 0.3 : 0.5,
+            );
+          }
+        }
         if (this.current === u) this.current = null;
         resolve(token !== this.token ? 'cancelled' : result);
       };
@@ -199,21 +260,42 @@ class Narrator {
         ceiling = window.setTimeout(() => {
           if (token !== this.token) return finish('cancelled');
           if (this.paused) return armCeiling();
-          finish('ok');
+          finish('ok', true);
         }, ceilingMs);
       };
       const markStarted = () => {
         if (started) return;
         started = true;
+        startedAt = this.activeNow();
         armCeiling();
+        cb.onVoice?.(true);
+        tick();
       };
       u.onstart = markStarted;
       u.onboundary = (event) => {
         markStarted();
         if (event.name && event.name !== 'word') return;
+        real = true;
+        window.clearTimeout(clock);
         const rest = text.slice(event.charIndex);
         const length = event.charLength || (rest.match(/^\S+/)?.[0].length ?? 1);
-        cb.onWord?.(offset + event.charIndex, offset + event.charIndex + length);
+        const word = text.slice(event.charIndex, event.charIndex + length);
+        const now = this.activeNow();
+        // the gap since the previous reported word is how long that word really took
+        if (lastWord)
+          this.paceModel.observe(key, wordWeight(lastWord.text), now - lastWord.at, rate, 0.2);
+        lastWord = { text: word, at: now };
+        // the clock may already have cued this word at `onstart`: do not mouth it twice
+        if (clockWord === event.charIndex) {
+          clockWord = -1;
+          return;
+        }
+        clockWord = -1;
+        cb.onWord?.(
+          offset + event.charIndex,
+          offset + event.charIndex + length,
+          this.paceModel.wordMs(key, word, rate),
+        );
       };
       u.onend = () => finish('ok');
       u.onerror = (event) =>
@@ -273,11 +355,13 @@ class Narrator {
   }
 
   pause(): void {
+    if (!this.paused) this.pausedSince = performance.now();
     this.paused = true;
     synth()?.pause();
   }
 
   resume(): void {
+    if (this.paused) this.pausedTotal += performance.now() - this.pausedSince;
     this.paused = false;
     synth()?.resume();
   }

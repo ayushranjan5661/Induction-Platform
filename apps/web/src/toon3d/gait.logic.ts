@@ -80,10 +80,13 @@ export function keyCurve(keys: readonly Key[], x: number): number {
   return keys[keys.length - 1]![1];
 }
 
-/** Body dimensions and walking speeds (metres, seconds). */
+/**
+ * Body dimensions and walking speeds (metres, seconds). Adult proportions (spec v1.12): legs
+ * about half the figure's height; speed and cadence scaled for the longer legs.
+ */
 export const GAIT = {
-  thigh: 0.25,
-  shin: 0.25,
+  thigh: 0.36,
+  shin: 0.36,
   hipHalf: 0.085,
   hipDrop: 0.06,
   ankleY: 0.085,
@@ -96,9 +99,9 @@ export const GAIT = {
   duty: 0.6,
   /** Side-steps close up instead of crossing the feet. */
   minGap: 0.135,
-  maxReach: 0.38,
+  maxReach: 0.55,
   /** Walking speed forward, metres per second. */
-  speed: 0.78,
+  speed: 0.95,
   turnRate: 2.1,
 } as const;
 export const LEG_REACH = (GAIT.thigh + GAIT.shin) * 0.998;
@@ -123,7 +126,7 @@ export const SWING_PITCH: readonly Key[] = [
 
 /** Steps per second: rises with speed and while turning, like a person. */
 export function cadenceFor(speed: number, turnRate: number): number {
-  return 0.85 + 0.45 * clamp(speed / GAIT.speed, 0, 1.7) + 0.12 * Math.min(Math.abs(turnRate), 2);
+  return 0.72 + 0.38 * clamp(speed / GAIT.speed, 0, 1.7) + 0.1 * Math.min(Math.abs(turnRate), 2);
 }
 
 export interface XZ {
@@ -150,14 +153,17 @@ export function stepTarget(args: {
   /** +1 for the left foot, -1 for the right. */
   side: number;
   otherPlant: XZ;
+  /** Distance of each foot's line from the body's centre line (narrower on a woman). */
+  track?: number;
 }): { x: number; z: number; yaw: number } {
   const { pos, vel, yaw, turn, cadence, phase, side, otherPlant } = args;
+  const track = args.track ?? GAIT.footHalf;
   const remaining = (1 - phase) / cadence;
   const ahead = remaining + (GAIT.duty / cadence) * 0.5;
   const predYaw = yaw + turn * ahead * 0.6;
   const l = leftOf(predYaw);
-  let x = pos.x + vel.x * ahead + l.x * side * GAIT.footHalf;
-  let z = pos.z + vel.z * ahead + l.z * side * GAIT.footHalf;
+  let x = pos.x + vel.x * ahead + l.x * side * track;
+  let z = pos.z + vel.z * ahead + l.z * side * track;
   const gap = ((x - otherPlant.x) * l.x + (z - otherPlant.z) * l.z) * side;
   if (gap < GAIT.minGap) {
     x += l.x * side * (GAIT.minGap - gap);

@@ -24,6 +24,21 @@ export type ToonHair =
   | 'beanie'
   | 'bald';
 
+export type ToonTop =
+  | 'jacket'
+  | 'shirt'
+  | 'pullover'
+  | 'sweater'
+  | 'polo'
+  | 'tee'
+  | 'turtleneck'
+  | 'buttonUp'
+  | 'vest'
+  | 'cardigan';
+
+/** Tops with short sleeves (bare forearms and lower upper arms). */
+export const SHORT_SLEEVES: ReadonlySet<ToonTop> = new Set(['polo', 'tee']);
+
 export interface ToonLook {
   figure: 'masculine' | 'feminine';
   build: 'slim' | 'regular' | 'broad';
@@ -33,9 +48,21 @@ export interface ToonLook {
   /** Hijab, cap, beanie or mohawk crest colour. */
   accent?: string;
   eyes: string;
-  /** An open jacket over an inner shirt, or a closed pullover. */
-  top: 'jacket' | 'pullover';
+  /**
+   * - `jacket`: open blazer over a shirt (a zip-up hoodie when `hood`)
+   * - `shirt`: open short shirt over a tee, sleeves rolled to the elbow
+   * - `pullover`: closed crew-neck top (a hoodie when `hood`)
+   * - `sweater`: crew-neck knit with the `inner` shirt's collar showing
+   * - `polo`, `tee`: short sleeves
+   * - `turtleneck`: closed knit with a rolled high neck
+   * - `buttonUp`: closed collared long-sleeve shirt (with a `tie` if set)
+   * - `vest`: V-neck sweater vest over the `inner` long-sleeve shirt
+   * - `cardigan`: open knit with buttons over the `inner` tee
+   */
+  top: ToonTop;
   outfit: string;
+  /** Tie colour (buttonUp and vest). */
+  tie?: string;
   /** Cuffs and hem band. */
   trim: string;
   /** Sleeves in another colour (varsity jackets). */
@@ -68,9 +95,9 @@ export const CHARACTER_LOOKS: Record<CharacterId, ToonLook> = {
     skin: '#F2C6A0',
     hair: '#3A2418',
     hairStyle: 'bob',
-    top: 'jacket',
+    top: 'cardigan',
     outfit: '#6E8B3D',
-    trim: '#3E4A26',
+    trim: '#5A7330',
     inner: W,
     bottom: 'skirt',
     pants: '#8E2B3A',
@@ -83,10 +110,11 @@ export const CHARACTER_LOOKS: Record<CharacterId, ToonLook> = {
     skin: '#B97A4F',
     hair: '#1E1612',
     hairStyle: 'sidePart',
-    top: 'jacket',
-    outfit: '#4D7DB8',
-    trim: '#3A5F8E',
-    inner: '#EFE6D6',
+    tie: '#24305E',
+    top: 'buttonUp',
+    outfit: '#A9C7EA',
+    trim: '#A9C7EA',
+    inner: '#A9C7EA',
     bottom: 'trousers',
     pants: '#C9B48A',
     shoes: '#8A5A33',
@@ -99,9 +127,9 @@ export const CHARACTER_LOOKS: Record<CharacterId, ToonLook> = {
     hair: '#D2612A',
     hairStyle: 'ponytail',
     eyes: '#3C8E5A',
-    top: 'pullover',
+    top: 'tee',
     outfit: '#6FCFA6',
-    trim: '#4FA883',
+    trim: '#6FCFA6',
     inner: W,
     bottom: 'trousers',
     pants: '#8DB0D8',
@@ -144,11 +172,10 @@ export const CHARACTER_LOOKS: Record<CharacterId, ToonLook> = {
     skin: '#E7B48E',
     hair: '#2A1D16',
     hairStyle: 'spikes',
-    top: 'jacket',
+    top: 'polo',
     outfit: '#24376E',
-    trim: '#1A2852',
-    inner: '#E1B23A',
-    hood: true,
+    trim: '#E1B23A',
+    inner: '#24376E',
     bottom: 'trousers',
     pants: '#5F7A3A',
     shoes: '#2E2E33',
@@ -159,7 +186,7 @@ export const CHARACTER_LOOKS: Record<CharacterId, ToonLook> = {
     skin: '#6E4128',
     hair: '#1C1311',
     hairStyle: 'braids',
-    top: 'pullover',
+    top: 'turtleneck',
     outfit: '#F3C53C',
     trim: '#D9A82A',
     inner: '#F3C53C',
@@ -175,7 +202,7 @@ export const CHARACTER_LOOKS: Record<CharacterId, ToonLook> = {
     hair: '#E8C46A',
     hairStyle: 'curly',
     eyes: '#3E7CC0',
-    top: 'jacket',
+    top: 'shirt',
     outfit: '#B8322F',
     trim: '#8E2423',
     inner: '#2A2A2E',
@@ -207,10 +234,10 @@ export const CHARACTER_LOOKS: Record<CharacterId, ToonLook> = {
     hairStyle: 'cap',
     accent: '#D8373A',
     eyes: '#3E7CC0',
-    top: 'pullover',
+    top: 'sweater',
     outfit: '#8E949E',
     trim: '#6E747E',
-    inner: '#8E949E',
+    inner: W,
     bottom: 'trousers',
     pants: '#26305E',
     shoes: '#D9383A',
@@ -221,11 +248,10 @@ export const CHARACTER_LOOKS: Record<CharacterId, ToonLook> = {
     skin: '#D59C72',
     hair: '#4A2C1E',
     hairStyle: 'bob',
-    top: 'jacket',
+    top: 'vest',
     outfit: '#F0B830',
-    trim: '#D49A1E',
+    trim: '#B9851A',
     inner: W,
-    hood: true,
     bottom: 'skirt',
     pants: '#5E86C0',
     socks: '#2A2430',
@@ -238,10 +264,10 @@ export const CHARACTER_LOOKS: Record<CharacterId, ToonLook> = {
     skin: '#7A4A2C',
     hair: '#1C1311',
     hairStyle: 'buzz',
-    top: 'pullover',
+    top: 'jacket',
     outfit: '#2F9B55',
     trim: '#237A42',
-    inner: '#2F9B55',
+    inner: W,
     hood: true,
     bottom: 'trousers',
     pants: '#2F3E66',
@@ -253,10 +279,10 @@ export const CHARACTER_LOOKS: Record<CharacterId, ToonLook> = {
     skin: '#F6D8C6',
     hair: '#1E2340',
     hairStyle: 'bob',
-    top: 'jacket',
-    outfit: '#8E2236',
-    trim: '#EFE3C8',
-    sleeves: '#EFE3C8',
+    tie: '#8E2236',
+    top: 'buttonUp',
+    outfit: W,
+    trim: W,
     inner: W,
     bottom: 'skirt',
     pants: '#27305E',
@@ -301,10 +327,10 @@ export const CHARACTER_LOOKS: Record<CharacterId, ToonLook> = {
     hairStyle: 'beanie',
     accent: '#D9A93A',
     eyes: '#3C8E5A',
-    top: 'jacket',
+    top: 'polo',
     outfit: '#2E7A45',
-    trim: '#225C34',
-    inner: W,
+    trim: '#EFE6CF',
+    inner: '#2E7A45',
     bottom: 'trousers',
     pants: '#7FA3D0',
     shoes: '#2A2A2E',
@@ -317,11 +343,10 @@ export const CHARACTER_LOOKS: Record<CharacterId, ToonLook> = {
     hair: '#F0D990',
     hairStyle: 'ponytail',
     eyes: '#3E7CC0',
-    top: 'jacket',
+    top: 'cardigan',
     outfit: '#EE73A6',
     trim: '#D4558A',
     inner: W,
-    hood: true,
     bottom: 'trousers',
     pants: '#9CA0A8',
     shoes: W,
@@ -334,11 +359,10 @@ export const CHARACTER_LOOKS: Record<CharacterId, ToonLook> = {
     hair: '#2A1D16',
     hairStyle: 'mohawk',
     accent: '#1E9A9A',
-    top: 'pullover',
+    top: 'turtleneck',
     outfit: '#26262C',
-    trim: '#1A1A1F',
+    trim: '#26262C',
     inner: '#26262C',
-    hood: true,
     bottom: 'trousers',
     pants: '#B39E74',
     shoes: '#2BA8A8',
@@ -351,10 +375,10 @@ export const CHARACTER_LOOKS: Record<CharacterId, ToonLook> = {
     hair: '#B4442A',
     hairStyle: 'bob',
     eyes: '#3C8E5A',
-    top: 'pullover',
+    top: 'sweater',
     outfit: '#24305E',
     trim: '#1A2448',
-    inner: '#24305E',
+    inner: W,
     bottom: 'trousers',
     pants: '#8DB0D8',
     shoes: '#D9383A',
@@ -365,11 +389,10 @@ export const CHARACTER_LOOKS: Record<CharacterId, ToonLook> = {
     skin: '#7A4A2C',
     hair: '#1C1311',
     hairStyle: 'curly',
-    top: 'jacket',
+    top: 'tee',
     outfit: '#1E9AA6',
-    trim: '#167780',
+    trim: '#1E9AA6',
     inner: W,
-    hood: true,
     bottom: 'shorts',
     pants: '#B9A479',
     shoes: W,
@@ -391,7 +414,14 @@ const HAIR_FROM_STYLE: Record<HairStyle, ToonHair> = {
 /** The 3D look for a presenter: its character's, or one built from the appearance fields. */
 export function lookFor(a: AvatarAppearance): ToonLook {
   if (a.character) return CHARACTER_LOOKS[a.character];
-  const jacket = a.top === 'jacket' || a.top === 'shirt' || a.top === 'vest';
+  const TOP: Record<AvatarAppearance['top'], ToonTop> = {
+    polo: 'polo',
+    tee: 'tee',
+    sweater: 'sweater',
+    shirt: 'buttonUp',
+    jacket: 'jacket',
+    vest: 'vest',
+  };
   return {
     figure: a.figure ?? 'masculine',
     build: a.build,
@@ -399,10 +429,10 @@ export function lookFor(a: AvatarAppearance): ToonLook {
     hair: a.hair,
     hairStyle: HAIR_FROM_STYLE[a.hairStyle],
     eyes: '#5A3A22',
-    top: jacket ? 'jacket' : 'pullover',
+    top: TOP[a.top],
     outfit: a.outfit,
-    trim: a.top === 'polo' || a.top === 'tee' ? a.outfit : a.shirt,
-    inner: jacket ? a.shirt : a.outfit,
+    trim: a.top === 'jacket' ? a.shirt : a.outfit,
+    inner: a.shirt,
     hood: false,
     bottom: a.bottom,
     pants: a.pants,
