@@ -1,7 +1,6 @@
 import type { ScriptSegment, ValidationReportDto } from '@induction/shared';
 import { describe, expect, it } from 'vitest';
 import {
-  certificateSerial,
   evaluateIntegrity,
   evidenceDigest,
   handoverStatus,
@@ -126,6 +125,27 @@ describe('SP2 validateModule', () => {
       validateModule({ ...base, steps, questions }, avatars).findings.map((f) => f.code);
     expect(found([question('DRAFT'), question('IN_REVIEW')])).toContain('CHECKPOINT_EMPTY_POOL');
     expect(found([question('PUBLISHED')])).not.toContain('CHECKPOINT_EMPTY_POOL');
+  });
+  it('refuses two checkpoints of the same kind sharing a topic', () => {
+    const q = (id: string, order: number, pool: string) => ({
+      ...video(id, order, []),
+      type: 'QUESTION' as const,
+      questionPoolTopic: pool,
+    });
+    const ack = (id: string, order: number, topic: string) => ({
+      ...video(id, order, []),
+      type: 'ACKNOWLEDGMENT' as const,
+      topic,
+      ackText: 'I confirm.',
+    });
+    const dupes = (steps: ValidationStep[]) =>
+      validateModule({ ...base, steps }, avatars)
+        .findings.filter((f) => f.code === 'CHECKPOINT_DUPLICATE_TOPIC')
+        .map((f) => `${f.stepId}:${f.severity}`);
+    expect(dupes([q('q1', 1, 'values'), q('q2', 2, 'values')])).toEqual(['q2:ERROR']);
+    expect(dupes([ack('a1', 1, 'posh'), ack('a2', 2, 'posh')])).toEqual(['a2:ERROR']);
+    // A question and an acknowledgment may share a topic; different topics are fine.
+    expect(dupes([q('q1', 1, 'posh'), ack('a1', 2, 'posh'), q('q2', 3, 'other')])).toEqual([]);
   });
   it('warns about engagement gaps and long segments, once each', () => {
     const steps = Array.from({ length: 9 }, (_, i) => video(`s${i}`, i, [seg('x'.repeat(450))]));
@@ -399,7 +419,7 @@ describe('SP5 finalize', () => {
     expect(handoverStatus('INCOMPLETE')).toBe('INCOMPLETE');
     expect(handoverStatus('INVALID')).toBe('EXCEPTION');
   });
-  it('makes a stable digest and serial', () => {
+  it('makes a stable digest', () => {
     const d = evidenceDigest([
       { id: 'b', manifestHash: 'h' },
       { id: 'a', manifestHash: 'h' },
@@ -410,9 +430,7 @@ describe('SP5 finalize', () => {
         { id: 'b', manifestHash: 'h' },
       ]),
     );
-    expect(certificateSerial(new Date('2026-11-27T10:00:00Z'), d)).toMatch(
-      /^LS-IND-20261127-[0-9A-F]{10}$/,
-    );
+    expect(d).toMatch(/^[0-9a-f]{64}$/);
   });
   it('computes improvement signals', () => {
     expect(percentile([1, 2, 3, 4, 100], 95)).toBe(100);

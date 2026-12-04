@@ -529,7 +529,7 @@ export const MODULES: ModuleDef[] = [
     slug: 'company-introduction',
     title: 'Company Introduction',
     description:
-      'Who we are, what we deliver, the Living Enterprise and ShiftEVA, and the milestones that shaped LevelShift.',
+      'Who we are, what we deliver, our big idea (the Living Enterprise) and the four dates that shaped LevelShift.',
     avatar: 'company',
     requiresAcknowledgment: false,
     steps: [
@@ -539,24 +539,28 @@ export const MODULES: ModuleDef[] = [
         topic: 'welcome',
         emotion: 'CHEERFUL',
         segs: [
-          ['Hello, and a very warm welcome to LevelShift!', 'CHEERFUL', 'WAVE'],
           [
-            "I'm Maya, and I'll be your first guide today. Over the next seven short modules, my colleagues and I will walk you through who we are, how we work, and what matters to us.",
+            "Hello, and welcome to LevelShift! I'm Maya, your first guide today.",
+            'CHEERFUL',
+            'WAVE',
+          ],
+          [
+            'Over seven short modules, my colleagues and I will show you who we are, how we work, and what we stand for.',
             'FRIENDLY',
             'OPEN_ARMS',
           ],
           [
-            "You'll meet our founders and leaders, learn about our culture, go through the policies and compliance essentials every employee needs, and take a tour of our delivery teams.",
+            "You'll hear from our founders, get a feel for our culture, cover the policies and compliance essentials, and meet the teams you'll work with.",
             'NEUTRAL',
-            'COUNT_THREE',
+            'SHOW_FRONT',
           ],
           [
-            "This isn't an exam. We'll ask a few friendly questions along the way. If you get one wrong, we'll give you a hint, and if it still doesn't click, we'll explain the answer.",
+            "Relax, this isn't an exam. We'll ask a few quick questions along the way. Miss one, and you get a hint. Miss it again, and we explain the answer.",
             'ENCOURAGING',
             'NOD',
           ],
           [
-            'The whole journey takes about forty minutes, and you can stop and pick up where you left off at any time.',
+            "It all takes about forty minutes, and you can pause and pick up where you left off at any time. Let's begin!",
             'FRIENDLY',
             'THUMBS_UP',
           ],
@@ -569,22 +573,22 @@ export const MODULES: ModuleDef[] = [
         emotion: 'PROUD',
         segs: [
           [
-            'LevelShift is your AI transformation partner: a global technology solutions provider whose story began back in 1998.',
+            'LevelShift is an AI transformation partner: a global technology company whose story began in 1998.',
             'NEUTRAL',
             'SHOW_FRONT',
           ],
           [
-            'In 2025, we brought three companies, PreludeSys, DemandBlue and DemandDynamics, together under one brand, across Salesforce, Microsoft, Data and AI.',
+            'In 2025, three companies, PreludeSys, DemandBlue and DemandDynamics, became one brand, bringing Salesforce, Microsoft, Data and AI together.',
             'PROUD',
             'COUNT_THREE',
           ],
           [
-            'Our headquarters is in Irvine, California. We work through a global delivery model, and we hire in both the United States and India.',
+            'Our headquarters is in Irvine, California. We deliver through a global model, and we hire in both the United States and India.',
             'FRIENDLY',
             'POINT_RIGHT',
           ],
           [
-            "We bring more than twenty-seven years of experience, over three hundred customers trust us, and we've been certified as a Great Place to Work six years in a row, from 2021 to 2027.",
+            'The numbers tell the story: more than twenty-seven years of experience, over three hundred customers, and more than five hundred certified experts.',
             'PROUD',
             'THUMBS_UP',
           ],
@@ -597,27 +601,22 @@ export const MODULES: ModuleDef[] = [
         emotion: 'HOPEFUL',
         segs: [
           [
-            'Every company needs a direction. Ours has two parts: a vision and a mission.',
-            'FRIENDLY',
-            'COUNT_TWO',
-          ],
-          [
-            'Our vision is to be the trusted strategic partner for organizations navigating their transformation journey, delivering tailored, future-ready technology solutions that drive business evolution.',
+            'Where are we heading? Our vision is to be the trusted strategic partner for organizations on their transformation journey, delivering tailored, future-ready technology solutions.',
             'HOPEFUL',
             'OPEN_ARMS',
           ],
           [
-            'Our mission is to enable customers to become AI-native enterprises, by embedding AI across core business functions.',
+            'And how do we get there? Our mission is to enable customers to become AI-native enterprises, by embedding AI across their core business functions.',
             'PROUD',
             'SHOW_FRONT',
           ],
           [
-            'We treat AI transformation as a strategic choice. A customer can build on their existing digital foundations, reinvent as AI-native, or blend the two. We support them with industry-focused solutions, tailored roadmaps and AI Centers of Excellence.',
+            'Every customer starts from a different place. Some build on the digital foundations they already have. Some reinvent themselves as AI-native. And some blend the two.',
             'NEUTRAL',
             'COUNT_THREE',
           ],
           [
-            "In short: the vision is where we're heading, and the mission is how we help our customers get there.",
+            "An easy way to remember it: the vision is where we're going, and the mission is how we help our customers get there.",
             'ENCOURAGING',
             'NOD',
           ],
@@ -631,53 +630,34 @@ export const MODULES: ModuleDef[] = [
         emotion: 'FRIENDLY',
         segs: [
           [
-            'So what do we actually deliver? Our tagline says it best: AI-native enterprise solutions across data, integration and applications.',
+            'So what do we actually do? In one line: AI-native enterprise solutions across data, integration and applications.',
             'FRIENDLY',
             'OPEN_ARMS',
           ],
           [
-            'First, Enterprise AI. We help customers move AI from pilot to production, with more than one hundred and fifty pre-built AI agents, and easy starting points like a ten-minute AI Maturity Assessment or a one-day Discovery Workshop.',
+            'Enterprise AI. We take AI from pilot to production, with more than one hundred and fifty pre-built AI agents to get customers moving quickly.',
             'EXCITED',
             'COUNT_ONE',
           ],
           [
-            'Second, Data Modernization, built on our own LevelShift Data Modernization Framework, with Foundation, Transformation and Activation layers, across Microsoft, Databricks and AWS.',
+            'Data Modernization. We use our own LevelShift Data Modernization Framework, built in three layers: Foundation, Transformation and Activation.',
             'NEUTRAL',
             'COUNT_TWO',
           ],
           [
-            'Third, Enterprise Integration: connecting apps, unifying data and orchestrating workflows, on platforms such as Boomi, MuleSoft, Workato and Azure Integration.',
+            'Enterprise Integration. We connect apps, unify data and orchestrate workflows, on platforms such as Boomi, MuleSoft and Azure.',
             'NEUTRAL',
             'COUNT_THREE',
           ],
           [
-            'And fourth, Enterprise Applications, on Salesforce, Microsoft Dynamics 365 and SAP, covering front, middle and back-office processes.',
+            'And Enterprise Applications: Salesforce, Microsoft Dynamics 365 and SAP, covering the front, middle and back office.',
             'FRIENDLY',
             'POINT_RIGHT',
           ],
-        ],
-      },
-      {
-        type: 'VIDEO',
-        title: 'More Ways We Help',
-        topic: 'what-we-do',
-        emotion: 'EXCITED',
-        segs: [
-          ['We also offer two specialist services.', 'FRIENDLY', 'COUNT_TWO'],
           [
-            'DevOps and Test Data Management: data privatization, synthetic test data and AI-powered automation, with our technology partner Perforce, including Delphix, BlazeMeter and Perfecto.',
+            'Two specialist services complete the picture: DevOps and Test Data Management with our partner Perforce, and Business Process Services, where AI workflows and human review work side by side.',
             'NEUTRAL',
-            'POINT_LEFT',
-          ],
-          [
-            'And Business Process Services, where AI workflows and human review handle work such as medical record review, lease management, financial data processing and contract management.',
-            'NEUTRAL',
-            'POINT_RIGHT',
-          ],
-          [
-            'Across all of this, we have more than five hundred certified experts in Salesforce, Microsoft, Boomi and AI.',
-            'PROUD',
-            'NOD',
+            'COUNT_TWO',
           ],
         ],
       },
@@ -687,23 +667,19 @@ export const MODULES: ModuleDef[] = [
         topic: 'shifteva',
         emotion: 'EXCITED',
         segs: [
+          ['Now for our big idea: the Living Enterprise.', 'EXCITED', 'SHOW_FRONT'],
           [
-            'Now let me tell you about our big idea: the Living Enterprise, and the platform behind it, ShiftEVA.',
-            'EXCITED',
-            'SHOW_FRONT',
-          ],
-          [
-            'A Living Enterprise is one that senses, learns and evolves. ShiftEVA, our transformation platform, gets there in three steps.',
+            'A Living Enterprise senses, learns and evolves, a little like a living thing. ShiftEVA is our platform for building one.',
             'HOPEFUL',
             'OPEN_ARMS',
           ],
           [
-            'Reimagine for autonomy. Observe through unified telemetry. And learn from a feedback loop. The result is an enterprise built to evolve.',
+            'It works in three steps. Reimagine the business for autonomy. Observe it through unified telemetry. And learn from a continuous feedback loop.',
             'NEUTRAL',
             'COUNT_THREE',
           ],
           [
-            'That means lower decision latency, which simply means faster decisions, less friction, more autonomy, and continuous learning. And most importantly, humans stay in control.',
+            'The payoff: quicker decisions, less friction, and an organization that keeps learning. And one thing never changes: humans stay in control.',
             'SERIOUS',
             'HAND_ON_HEART',
           ],
@@ -712,20 +688,25 @@ export const MODULES: ModuleDef[] = [
       { type: 'QUESTION', pool: 'shifteva' },
       {
         type: 'VIDEO',
-        title: 'Recognition and Partners',
+        title: 'How Others See Us',
         topic: 'what-we-do',
         emotion: 'PROUD',
         segs: [
-          ['So how do others see us?', 'FRIENDLY', 'THINK'],
+          ["Don't just take my word for it.", 'FRIENDLY', 'THINK'],
           [
-            'Forrester named us in its Salesforce Consulting Services Landscape, for Agentforce, Data Cloud and Field Service. And ISG featured us in its Provider Lens, for our Salesforce capabilities and client satisfaction.',
+            'The analyst firms Forrester and ISG have both featured our Salesforce work in their reports.',
             'PROUD',
             'SHOW_FRONT',
           ],
           [
-            "We were named Perforce Partner of the Year. We're a Salesforce Summit Partner, a Microsoft Solutions Partner and a Microsoft Fabric Featured Partner, and we hold SOC 2 certification.",
+            "Perforce named us Partner of the Year. We're a Salesforce Summit Partner, a Microsoft Solutions Partner and a Microsoft Fabric Featured Partner, and we hold SOC 2 certification.",
             'PROUD',
             'COUNT_THREE',
+          ],
+          [
+            "And the one we're proudest of: we've been certified as a Great Place to Work six years in a row.",
+            'CHEERFUL',
+            'APPLAUD',
           ],
         ],
       },
@@ -737,45 +718,32 @@ export const MODULES: ModuleDef[] = [
         emotion: 'HOPEFUL',
         segs: [
           [
-            'Let me take you through our journey. It began in 1998 with PreludeSys, focused on enterprise systems, managed IT and digital operations. That is where it all began.',
-            'HOPEFUL',
-            'POINT_LEFT',
+            "Every company has an origin story. Here's ours, in four dates.",
+            'FRIENDLY',
+            'OPEN_ARMS',
           ],
           [
-            'In 2012, we expanded into Salesforce with DemandBlue, which grew to become a Summit-tier Salesforce partner.',
+            '1998. PreludeSys is founded, focused on enterprise systems, managed IT and digital operations. This is where it all began.',
+            'HOPEFUL',
+            'COUNT_ONE',
+          ],
+          [
+            '2012. DemandBlue takes us into Salesforce, and grows into a Summit-tier partner.',
             'PROUD',
             'COUNT_TWO',
           ],
           [
-            'In 2020, DemandDynamics took us into Microsoft, with Dynamics 365 services.',
+            '2020. DemandDynamics brings us into Microsoft, with Dynamics 365 services.',
             'NEUTRAL',
             'COUNT_THREE',
           ],
-        ],
-      },
-      {
-        type: 'VIDEO',
-        title: 'Recognition and the Birth of LevelShift',
-        topic: 'milestones',
-        emotion: 'EXCITED',
-        segs: [
           [
-            'From 2021 to 2027, we have been certified as a Great Place to Work six years in a row.',
-            'PROUD',
-            'APPLAUD',
-          ],
-          [
-            'Then, in 2025, came the next chapter. PreludeSys, DemandBlue and DemandDynamics became one brand: LevelShift.',
+            'And 2025. The three become one brand: LevelShift. One partner for our customers, across Salesforce, Microsoft, Data and AI.',
             'EXCITED',
             'OPEN_ARMS',
           ],
           [
-            'One brand across Salesforce, Microsoft, Data and AI, and one partner for our customers.',
-            'PROUD',
-            'COUNT_THREE',
-          ],
-          [
-            "Today, more than three hundred organizations around the world trust us to help them become AI-native. And now, you're part of that story.",
+            "Today, more than three hundred organizations trust us to help them become AI-native. And from today, you're part of that story.",
             'HOPEFUL',
             'HAND_ON_HEART',
           ],
@@ -786,7 +754,7 @@ export const MODULES: ModuleDef[] = [
         type: 'TRANSITION',
         segs: [
           [
-            "You now know who we are and where we came from. Next, you'll hear from our founders and meet our leadership team!",
+            "That's who we are and where we came from. Next up: our founders, in their own words!",
             'EXCITED',
             'OPEN_ARMS',
           ],
@@ -818,7 +786,7 @@ export const MODULES: ModuleDef[] = [
         ],
         hint: 'It is a city in Southern California.',
         explanation:
-          'Our headquarters is in Irvine, California, and from there we serve more than three hundred customers through a global delivery model.',
+          'Our headquarters is in Irvine, California. From there we serve more than three hundred customers through a global delivery model.',
       },
       {
         topic: 'who-we-are',
@@ -829,9 +797,9 @@ export const MODULES: ModuleDef[] = [
           'To build and sell our own hardware',
           'To replace people with fully automated systems',
         ],
-        hint: 'The mission is about embedding AI across core business functions.',
+        hint: 'The mission is how we help customers; it is about embedding AI across their core business functions.',
         explanation:
-          'Our mission is to enable customers to become AI-native enterprises by embedding AI across core business functions.',
+          'Our mission is to enable customers to become AI-native enterprises by embedding AI across their core business functions.',
       },
       {
         topic: 'what-we-do',
@@ -842,7 +810,7 @@ export const MODULES: ModuleDef[] = [
           'Retail banking',
           'Logistics and shipping',
         ],
-        hint: 'Our tagline: AI-native enterprise solutions across data, integration and applications.',
+        hint: 'Our one-line summary: AI-native enterprise solutions across data, integration and applications.',
         explanation:
           'We deliver Enterprise AI, Data Modernization, Enterprise Integration and Enterprise Applications, plus DevOps and Test Data Management and Business Process Services.',
       },
@@ -850,17 +818,22 @@ export const MODULES: ModuleDef[] = [
         topic: 'what-we-do',
         text: 'Which company named LevelShift its Partner of the Year?',
         options: ['Perforce', 'Forrester', 'ISG', 'Gartner'],
-        hint: 'It is our technology partner for DevOps and test data, the maker of Delphix.',
+        hint: 'It is our technology partner for DevOps and Test Data Management.',
         explanation:
-          'Perforce named us Partner of the Year for delivery quality across DevOps and data platforms. Forrester and ISG are analyst firms that featured us in their reports.',
+          'Perforce named us Partner of the Year. Forrester and ISG are analyst firms that featured us in their reports.',
       },
       {
         topic: 'what-we-do',
-        text: 'Roughly how many certified experts does LevelShift have?',
-        options: ['More than 500', 'About 10', 'About 50', 'None'],
-        hint: 'It is in the hundreds, across Salesforce, Microsoft, Boomi and AI.',
+        text: 'Roughly how many pre-built AI agents does LevelShift offer to get customers started?',
+        options: [
+          'More than 150',
+          'About 5',
+          'About 20',
+          'None; every agent is built from scratch',
+        ],
+        hint: 'It is part of Enterprise AI, and the number is in the hundreds.',
         explanation:
-          'LevelShift has more than five hundred certified experts across Salesforce, Microsoft, Boomi and AI.',
+          'We offer more than one hundred and fifty pre-built AI agents, which help customers move AI from pilot to production quickly.',
       },
       {
         topic: 'shifteva',
@@ -873,7 +846,7 @@ export const MODULES: ModuleDef[] = [
         ],
         hint: 'AI assists, but who decides?',
         explanation:
-          'Humans stay in control. The Living Enterprise speeds up decisions and learns continuously, but people stay in charge.',
+          'Humans stay in control. The Living Enterprise speeds up decisions and keeps learning, but people stay in charge.',
       },
       {
         topic: 'shifteva',
@@ -903,11 +876,11 @@ export const MODULES: ModuleDef[] = [
       },
       {
         topic: 'milestones',
-        text: 'In which year was the unified LevelShift brand launched?',
+        text: 'In which year did the three companies become one brand, LevelShift?',
         options: ['2025', '1998', '2012', '2020'],
-        hint: 'It is the most recent milestone on our timeline.',
+        hint: 'It is the last of the four dates in our story.',
         explanation:
-          'The story runs 1998, 2012, 2020, and then 2025, the next chapter, when PreludeSys, DemandBlue and DemandDynamics became one brand: LevelShift.',
+          'The story runs 1998, 2012, 2020, and then 2025, when PreludeSys, DemandBlue and DemandDynamics became one brand: LevelShift.',
       },
       {
         topic: 'milestones',
@@ -926,9 +899,9 @@ export const MODULES: ModuleDef[] = [
         topic: 'milestones',
         text: 'Which company was founded first, in 1998?',
         options: ['PreludeSys', 'DemandBlue', 'DemandDynamics', 'LevelShift'],
-        hint: "Its name suggests it's the opening of the story.",
+        hint: 'Its name suggests the opening of a story.',
         explanation:
-          'PreludeSys came first, in 1998: "where it all began." A prelude is the opening of a piece of music.',
+          'PreludeSys came first, in 1998. A prelude is the opening of a piece of music, and this was where it all began.',
       },
     ],
   },
@@ -940,7 +913,7 @@ export const MODULES: ModuleDef[] = [
     slug: 'founders-introduction',
     title: "Founders' Introduction",
     description:
-      'Meet our founders and leadership team: what they believe, how they grew with the company, and where we are going.',
+      'Meet our founders and the leadership team: what they believe, how they grew with the company, and where we are going.',
     avatar: 'founderRaj',
     requiresAcknowledgment: false,
     steps: [
@@ -957,7 +930,7 @@ export const MODULES: ModuleDef[] = [
             'NOD',
           ],
           [
-            'Our story began in 1998 as PreludeSys, working on enterprise systems, managed IT and digital operations. Today, that same story continues as LevelShift, your AI transformation partner.',
+            'Our story began in 1998 as PreludeSys, working on enterprise systems, managed IT and digital operations. Today, that same story continues as LevelShift, an AI transformation partner.',
             'PROUD',
             'SHOW_FRONT',
           ],
@@ -976,26 +949,26 @@ export const MODULES: ModuleDef[] = [
             'WAVE',
           ],
           [
-            "In this module, we'll share our mission and vision, what our leaders believe, and introduce you to the team that guides LevelShift today.",
+            "In the next few minutes, we'll share what we believe, introduce the people who lead LevelShift, and tell you where we're going next.",
             'FRIENDLY',
-            'OPEN_ARMS',
+            'COUNT_THREE',
           ],
         ],
       },
       {
         type: 'VIDEO',
-        title: 'Our Mission and Vision',
+        title: 'What Drives Us',
         topic: 'vision',
         emotion: 'HOPEFUL',
         avatar: 'founderRaj',
         segs: [
           [
-            'Our mission is to enable customers to become AI-native enterprises, by embedding AI across core business functions.',
+            'Our mission is to enable customers to become AI-native enterprises, with AI embedded across their core business functions.',
             'SERIOUS',
             'SHOW_FRONT',
           ],
           [
-            'Our vision is to be the trusted strategic partner for organizations navigating their transformation journey, delivering tailored, future-ready technology solutions that drive business evolution.',
+            'Our vision is to be the trusted strategic partner they turn to on that journey.',
             'HOPEFUL',
             'OPEN_ARMS',
           ],
@@ -1014,7 +987,7 @@ export const MODULES: ModuleDef[] = [
         avatar: 'founderRamki',
         segs: [
           [
-            "Let me share five beliefs you'll hear from our leaders, in their own words.",
+            "Here are five beliefs you'll hear from our leaders again and again.",
             'FRIENDLY',
             'OPEN_ARMS',
           ],
@@ -1024,19 +997,24 @@ export const MODULES: ModuleDef[] = [
             'COUNT_ONE',
           ],
           [
-            'Two: repeatable excellence. Our COO, Chandramohan Parlapalli, says scale is earned through repeatable excellence: disciplined processes, data-driven decisions and accountable ownership.',
+            'Two: scale is earned. Our COO, Chandramohan Parlapalli, calls it repeatable excellence: disciplined processes, data-driven decisions and accountable ownership.',
             'SERIOUS',
             'COUNT_TWO',
           ],
           [
-            'Three: AI as an enabler, not a replacement. Our CTO, Manoj Chandra, reminds us that the real advantage lies in understanding AI deeply and keeping control.',
+            'Three: AI is an enabler, not a replacement. Our CTO, Manoj Chandra, reminds us that the real advantage lies in understanding AI deeply, and keeping control.',
             'HOPEFUL',
             'COUNT_THREE',
           ],
           [
-            'Four: discipline and trust. Our CFO, Rangesh Rajaram, asks us to secure data and use it with discipline and trust. And five: data comes first. Kumar Vellore says the integrity of your data decides the quality of your AI outcomes.',
+            'Four: discipline and trust. Our CFO, Rangesh Rajaram, asks us to secure data and use it with discipline and trust.',
             'SERIOUS',
             'HAND_ON_HEART',
+          ],
+          [
+            'And five: data comes first. As Kumar Vellore says, the integrity of your data decides the quality of your AI outcomes.',
+            'NEUTRAL',
+            'NOD',
           ],
         ],
       },
@@ -1049,22 +1027,22 @@ export const MODULES: ModuleDef[] = [
         avatar: 'founderRaj',
         segs: [
           [
-            'Many of our leaders have grown with this company for more than two decades.',
+            "Here is something I'm proud of. Many of our leaders have grown with this company for more than two decades.",
             'PROUD',
             'NOD',
           ],
           [
             'Manoj Chandra, Rangesh Rajaram and Selva Pandian have been with us since 2000, and Chandramohan Parlapalli and Muthukumar Ramalingam since 2001.',
             'NEUTRAL',
-            'COUNT_THREE',
+            'COUNT_TWO',
           ],
           [
-            'Muthu, our Chief Marketing Officer, has worked across software development, delivery, operations, quality and marketing. Careers like his show that we develop talent from within.',
+            'Muthu, our Chief Marketing Officer, has worked across software development, delivery, operations, quality and marketing. That is what developing talent from within looks like.',
             'HOPEFUL',
             'HAND_ON_HEART',
           ],
           [
-            'And Selva Pandian was one of the founding members of our On Demand Services model, a new way of giving customers flexible access to expert help.',
+            'And Selva was a founding member of our On Demand Services model, which gives customers flexible access to expert help.',
             'NEUTRAL',
             'POINT_RIGHT',
           ],
@@ -1078,7 +1056,7 @@ export const MODULES: ModuleDef[] = [
         avatar: 'founderRamki',
         segs: [
           [
-            'Here is the team that guides LevelShift today. Many bring more than twenty-five years of experience, with organizations such as Microsoft, Intel, IBM FileNET, EDS, Capgemini and BearingPoint.',
+            'Now, the team that guides LevelShift today. Many bring more than twenty-five years of experience, from organizations such as Microsoft, Intel and Capgemini.',
             'PROUD',
             'SHOW_FRONT',
           ],
@@ -1093,12 +1071,12 @@ export const MODULES: ModuleDef[] = [
             'COUNT_TWO',
           ],
           [
-            'Muthukumar Ramalingam, our Chief Marketing Officer, leads marketing. Selva Pandian is Managing Director of our Cloud Practice, and Kumar Vellore is Managing Director of Data, Analytics and Enterprise Intelligence.',
+            'Muthukumar Ramalingam leads marketing. Selva Pandian heads our Cloud Practice, Kumar Vellore heads Data, Analytics and Enterprise Intelligence, and Thiyagarajan Velayutham leads Strategic Accounts.',
             'FRIENDLY',
             'POINT_RIGHT',
           ],
           [
-            "Thiyagarajan Velayutham is our Senior Vice President for Strategic Accounts. And Raj and I are proud to be among the founders. You'll likely meet many of them soon.",
+            "Don't worry about remembering every name today. You'll meet many of them soon.",
             'CHEERFUL',
             'NOD',
           ],
@@ -1118,14 +1096,14 @@ export const MODULES: ModuleDef[] = [
             'POINT_RIGHT',
           ],
           [
-            "So what does this mean for you? You're joining a company that puts people first and grows its leaders from within.",
+            'What does that mean for you? You have joined a company that puts people first and grows its leaders from within.',
             'FRIENDLY',
             'OPEN_ARMS',
           ],
           [
-            'Our ask of you is simple. Keep learning, own your work, and use AI as an enabler, never as a replacement for good judgment.',
+            'So our ask is simple. Keep learning. Own your work. And use AI as an enabler, never as a replacement for good judgment.',
             'ENCOURAGING',
-            'HAND_ON_HEART',
+            'COUNT_THREE',
           ],
         ],
       },
@@ -1134,7 +1112,7 @@ export const MODULES: ModuleDef[] = [
         avatar: 'founderRamki',
         segs: [
           [
-            "Now let's talk about what it feels like to work here. Zara will tell you about our culture.",
+            'Now, what does it actually feel like to work here? Zara will tell you about our culture.',
             'CHEERFUL',
             'HAND_ON_HEART',
           ],
@@ -1174,7 +1152,7 @@ export const MODULES: ModuleDef[] = [
         ],
         hint: 'Disciplined processes, data-driven decisions and accountable ownership.',
         explanation:
-          'Scale is earned through repeatable excellence: disciplined processes, data-driven decisions, accountable ownership, and teams confident in the process and the AI behind it.',
+          'Scale is earned through repeatable excellence: disciplined processes, data-driven decisions and accountable ownership.',
       },
       {
         topic: 'growth',
@@ -1191,7 +1169,7 @@ export const MODULES: ModuleDef[] = [
       },
       {
         topic: 'growth',
-        text: 'Most of our leaders joined in 2000 or 2001 and grew with the company. What does that show?',
+        text: 'Many of our leaders joined in 2000 or 2001 and grew with the company. What does that show?',
         options: [
           'We develop talent from within',
           'We only hire senior leaders from outside',
@@ -1219,7 +1197,8 @@ export const MODULES: ModuleDef[] = [
   {
     slug: 'company-culture',
     title: 'Company Culture',
-    description: 'Shifters, our values, the Living Enterprise mindset, and how we learn and grow.',
+    description:
+      'What it means to be a Shifter: our values, the Living Enterprise mindset, and how we learn and grow.',
     avatar: 'culture',
     requiresAcknowledgment: false,
     steps: [
@@ -1231,30 +1210,22 @@ export const MODULES: ModuleDef[] = [
         segs: [
           ["Hi! I'm Zara, and I get the fun part: our culture.", 'CHEERFUL', 'WAVE'],
           [
-            "At LevelShift, we call ourselves Shifters: people who find opportunity where others don't.",
+            "Around here, we call ourselves Shifters: people who find opportunity where others don't.",
             'EXCITED',
             'OPEN_ARMS',
           ],
           [
-            'We value people for their talent, their personality and competence, and their ability to learn and grow. Our whole culture rests on one belief: the belief in people and performance.',
+            'We value people for their talent, their personality and competence, and their ability to learn and grow. It all rests on one belief: the belief in people and performance.',
             'PROUD',
             'SHOW_FRONT',
           ],
-        ],
-      },
-      {
-        type: 'VIDEO',
-        title: 'A Great Place to Work',
-        topic: 'culture-overview',
-        emotion: 'PROUD',
-        segs: [
           [
-            'And it shows. LevelShift has been certified as a Great Place to Work six years in a row, from 2021 to 2027.',
+            "And it shows. We've been certified as a Great Place to Work six years in a row, from 2021 to 2027.",
             'PROUD',
             'APPLAUD',
           ],
           [
-            "Our HR leadership calls respect for people a core operating principle. It's how we treat customers, colleagues and everyone in between.",
+            'Our HR leadership calls respect for people a core operating principle. It shapes how we treat customers, colleagues and everyone in between.',
             'EMPATHETIC',
             'HAND_ON_HEART',
           ],
@@ -1267,49 +1238,30 @@ export const MODULES: ModuleDef[] = [
         emotion: 'FRIENDLY',
         segs: [
           [
-            "Our values come straight from our leaders' own words. Here are the first four.",
+            "Our values come straight from our leaders' own words. There are seven, and I think of them in three groups.",
             'FRIENDLY',
-            'SHOW_FRONT',
+            'COUNT_THREE',
           ],
           [
-            'People first: technology defines the era, but people define the value.',
+            'First, people. People first: technology defines the era, but people define the value. And customer intent: understand what customers need, with the right context at the right time.',
             'PROUD',
             'COUNT_ONE',
           ],
           [
-            'Repeatable excellence: disciplined processes, data-driven decisions and accountable ownership.',
+            'Second, how we work. Repeatable excellence: disciplined processes, data-driven decisions and accountable ownership. Discipline and trust: protect data and use it responsibly. And data integrity: good AI starts with trustworthy data.',
             'SERIOUS',
             'COUNT_TWO',
           ],
           [
-            'Humans in control of AI: understand AI deeply, and use it as an enabler, never a replacement.',
+            "Third, AI. Humans in control of AI: understand it deeply, and use it as an enabler, never a replacement. And an AI-first mindset: AI isn't just a shift in technology, it's a shift in mindset.",
             'HOPEFUL',
             'COUNT_THREE',
           ],
           [
-            'And discipline and trust: protect data, and use it responsibly.',
-            'SERIOUS',
-            'HAND_ON_HEART',
+            'Seven values, one idea: good people, doing disciplined work, with AI on their side.',
+            'CHEERFUL',
+            'THUMBS_UP',
           ],
-        ],
-      },
-      {
-        type: 'VIDEO',
-        title: 'Three More Values',
-        topic: 'values',
-        emotion: 'EXCITED',
-        segs: [
-          [
-            'Customer intent: stay attuned to what customers need, with the right context at the right time, so every interaction is relevant and meaningful.',
-            'FRIENDLY',
-            'COUNT_ONE',
-          ],
-          [
-            "An AI-first mindset: AI isn't just a shift in technology, it's a shift in mindset. Align teams early, and rethink how services are delivered.",
-            'EXCITED',
-            'COUNT_TWO',
-          ],
-          ['And data integrity: good AI starts with trustworthy data.', 'NEUTRAL', 'COUNT_THREE'],
         ],
       },
       { type: 'QUESTION', pool: 'values' },
@@ -1325,12 +1277,12 @@ export const MODULES: ModuleDef[] = [
             'OPEN_ARMS',
           ],
           [
-            'That means deciding and acting quickly, removing the friction that slows teams down, and trusting people to own their work.',
+            'In practice: decide and act quickly, clear away the friction that slows your team down, and own your work.',
             'ENCOURAGING',
             'COUNT_THREE',
           ],
           [
-            "It means learning from every feedback loop. And it means humans stay in control: AI supports people, it doesn't replace their judgment.",
+            "Learn from every round of feedback. And remember who is in charge: AI supports your judgment, it doesn't replace it.",
             'SERIOUS',
             'HAND_ON_HEART',
           ],
@@ -1344,32 +1296,32 @@ export const MODULES: ModuleDef[] = [
         emotion: 'HOPEFUL',
         segs: [
           [
-            'We grow people from within. Most of our leaders joined in 2000 or 2001 and grew with the company, often working across several roles.',
+            "Shifters never stop learning, and you'll be in good company: more than five hundred certified experts across Salesforce, Microsoft, Boomi and AI.",
             'PROUD',
-            'NOD',
-          ],
-          [
-            'Certifications matter here. We have more than five hundred certified experts across Salesforce, Microsoft, Boomi and AI, including Microsoft Fabric and Perforce Delphix specialists.',
-            'HOPEFUL',
             'SHOW_FRONT',
           ],
           [
-            'And you can learn from our Centres of Excellence in AI, Integration and Test Data Management.',
-            'FRIENDLY',
+            'Certifications matter here, so go after them. And make use of our Centres of Excellence in AI, Integration and Test Data Management.',
+            'HOPEFUL',
             'POINT_RIGHT',
+          ],
+          [
+            'Growth here is real. Many of our leaders joined more than twenty years ago and grew with the company, often across several roles.',
+            'ENCOURAGING',
+            'NOD',
           ],
         ],
       },
       {
         type: 'VIDEO',
-        title: 'Stay Safe: Recruitment Fraud',
+        title: 'A Quick Safety Tip',
         topic: 'growth',
         emotion: 'SERIOUS',
         segs: [
           [
-            'One practical tip before I go. Watch out for fake job offers that use our name.',
+            'One practical tip before I go. Scammers sometimes send fake job offers in our name, so warn any friends who want to join us.',
             'SERIOUS',
-            'THINK',
+            'CAUTION',
           ],
           [
             'Our recruiters only use levelshift.com email addresses, and LevelShift never asks for fees during hiring. If something looks off, check with joinus at levelshift dot com.',
@@ -1402,7 +1354,7 @@ export const MODULES: ModuleDef[] = [
         type: 'TRANSITION',
         segs: [
           [
-            'A great culture also needs clear ground rules. Arjun is up next with our key policies.',
+            'A great culture also needs clear ground rules. Arjun is up next with the policies that matter most.',
             'FRIENDLY',
             'THUMBS_UP',
           ],
@@ -1447,22 +1399,22 @@ export const MODULES: ModuleDef[] = [
         topic: 'values',
         text: 'How many years in a row has LevelShift been certified as a Great Place to Work?',
         options: ['Six (2021 to 2027)', 'One', 'Two', 'Ten'],
-        hint: 'Count from 2021 to 2027 on the certificates.',
+        hint: 'The run of certificates starts in 2021.',
         explanation:
           'Six years in a row, from 2021 to 2027. Our HR leadership calls respect for people a core operating principle.',
       },
       {
         topic: 'living-enterprise',
-        text: 'How do we describe a Living Enterprise?',
+        text: 'What does working with a Living Enterprise mindset ask of you?',
         options: [
-          'One that senses, learns and evolves',
-          'One that never changes',
-          'One where AI makes every decision',
-          'One that works without feedback',
+          'Decide and act quickly, remove friction, and own your work',
+          'Wait for instructions before every step',
+          'Avoid feedback so work is not interrupted',
+          'Let AI make the final decisions',
         ],
-        hint: 'Think of something alive.',
+        hint: 'There are three parts, and the last one is about ownership.',
         explanation:
-          'A Living Enterprise senses, learns and evolves, and we try to work that way ourselves.',
+          'Decide and act quickly, clear away the friction that slows the team down, own your work, and learn from every round of feedback.',
       },
       {
         topic: 'living-enterprise',
@@ -1492,11 +1444,16 @@ export const MODULES: ModuleDef[] = [
       },
       {
         topic: 'growth',
-        text: 'Roughly how many certified experts does LevelShift have across Salesforce, Microsoft, Boomi and AI?',
-        options: ['More than 500', 'About 10', 'About 50', 'None'],
-        hint: 'It is in the hundreds.',
+        text: 'In which areas does LevelShift have Centres of Excellence you can learn from?',
+        options: [
+          'AI, Integration and Test Data Management',
+          'Hardware, Logistics and Retail',
+          'Payroll, Travel and Facilities',
+          'Gaming, Media and Sports',
+        ],
+        hint: 'One of them is the technology at the heart of our mission.',
         explanation:
-          'More than five hundred. Certifications are a big part of how Shifters learn and grow.',
+          'Our Centres of Excellence cover AI, Integration and Test Data Management. Together with certifications, they are a big part of how Shifters learn and grow.',
       },
     ],
   },
@@ -1519,17 +1476,17 @@ export const MODULES: ModuleDef[] = [
         emotion: 'FRIENDLY',
         segs: [
           [
-            "Hello, I'm Arjun. I'll keep this practical and cover the policies you'll use most often.",
+            "Hello, I'm Arjun. Policies don't have to be dull, so I'll keep this short and practical.",
             'FRIENDLY',
             'WAVE',
           ],
           [
-            "We'll go through four things: leave, attendance, our code of conduct, and what we expect from every employee.",
+            'Four things: leave, attendance, our code of conduct, and what we expect from every employee.',
             'NEUTRAL',
-            'COUNT_THREE',
+            'SHOW_FRONT',
           ],
           [
-            'This is a summary. For complete details, your entitlements and the latest updates, always refer to the official HR policy documents, or simply ask HR.',
+            'One note first. This is a summary. For complete details, your entitlements and the latest updates, always refer to the official HR policy documents, or simply ask HR.',
             'SERIOUS',
             'NOD',
           ],
@@ -1542,22 +1499,22 @@ export const MODULES: ModuleDef[] = [
         emotion: 'FRIENDLY',
         segs: [
           [
-            'We want you to maintain a healthy work-life balance, and come back refreshed, while keeping our work running smoothly.',
+            "Let's start with the good part: time off. We want you to keep a healthy work-life balance and come back refreshed.",
             'FRIENDLY',
             'OPEN_ARMS',
           ],
           [
-            'Privileged or earned leave is for planned vacations and personal time. Casual leave covers short, unplanned personal needs. And sick leave is for illness or medical needs.',
+            "Three types you'll use most. Privileged or earned leave, for planned vacations and personal time. Casual leave, for short, unplanned personal needs. And sick leave, for illness or medical needs.",
             'NEUTRAL',
             'COUNT_THREE',
           ],
           [
-            'There is also maternity leave, as per company policy and applicable law, paternity leave, and bereavement leave if you lose a family member.',
+            "Life's bigger moments are covered too: maternity leave, as per company policy and applicable law, paternity leave, and bereavement leave if you lose a family member.",
             'EMPATHETIC',
             'HAND_ON_HEART',
           ],
           [
-            'Where applicable, you can get compensatory off for approved extra work. And public and company holidays follow the published holiday calendar.',
+            'Where applicable, approved extra work earns compensatory off. And public and company holidays follow the published holiday calendar.',
             'FRIENDLY',
             'SHOW_FRONT',
           ],
@@ -1570,24 +1527,24 @@ export const MODULES: ModuleDef[] = [
         emotion: 'NEUTRAL',
         segs: [
           [
-            "Applying is simple. Apply through the approved HRMS system, and get your manager's approval before you take planned leave.",
+            "Applying is simple. Use the approved HRMS system, and get your manager's approval before you take planned leave.",
             'NEUTRAL',
             'COUNT_ONE',
           ],
           [
-            "If you're unwell or there's an emergency, inform your reporting manager immediately.",
+            'Unwell, or facing an emergency? Inform your reporting manager immediately.',
             'EMPATHETIC',
             'NOD',
           ],
           [
-            'Before an extended leave, complete a proper knowledge transfer. And stay within your leave balances.',
+            'Going on an extended leave? Complete a proper knowledge transfer first. And always stay within your leave balance.',
             'SERIOUS',
             'COUNT_TWO',
           ],
           [
-            'A few good habits: plan vacations in advance, avoid leave during critical project milestones where you can, and keep your team informed about your availability and handovers.',
+            'Three habits your team will thank you for: plan vacations in advance, avoid critical project milestones where you can, and keep everyone informed about your availability and handovers.',
             'FRIENDLY',
-            'THUMBS_UP',
+            'COUNT_THREE',
           ],
         ],
       },
@@ -1599,17 +1556,17 @@ export const MODULES: ModuleDef[] = [
         emotion: 'NEUTRAL',
         segs: [
           [
-            'Regular attendance shows professionalism, accountability and commitment to your team. So, follow your assigned schedule, join meetings on time, and stay available during working hours.',
+            'Showing up reliably is one of the simplest ways to earn trust. Follow your assigned schedule, join meetings on time, and stay available during working hours.',
             'NEUTRAL',
-            'POINT_RIGHT',
+            'COUNT_THREE',
           ],
           [
-            "Keep your calendar updated with leave, holidays and planned absences, and follow your team's hybrid, remote or in-office attendance guidelines.",
+            "Keep your calendar updated with leave, holidays and planned absences, and follow your team's hybrid, remote or in-office guidelines.",
             'NEUTRAL',
             'NOD',
           ],
           [
-            'Punctuality matters, for customer meetings and internal ones. If you are going to be late, let the people involved know whenever possible.',
+            'Running late for a meeting, with a customer or a colleague? Let the people involved know as early as you can.',
             'SERIOUS',
             'COUNT_ONE',
           ],
@@ -1619,7 +1576,7 @@ export const MODULES: ModuleDef[] = [
             'COUNT_TWO',
           ],
           [
-            'And when you work remotely, make sure your internet connection is stable, keep up your productivity, and stay reachable during agreed business hours.',
+            'And when you work remotely: a stable internet connection, steady productivity, and reachable during agreed business hours.',
             'FRIENDLY',
             'COUNT_THREE',
           ],
@@ -1633,17 +1590,17 @@ export const MODULES: ModuleDef[] = [
         emotion: 'SERIOUS',
         segs: [
           [
-            'We expect everyone to keep the highest standards of professional and ethical behaviour.',
+            'Now, how we behave. We expect everyone to keep the highest standards of professional and ethical behaviour.',
             'SERIOUS',
             'SHOW_FRONT',
           ],
           [
-            'That means treating everyone with respect and dignity, communicating professionally, working as a team, and helping build an inclusive workplace.',
+            'Respect comes first: treat everyone with dignity, communicate professionally, work as a team, and help build an inclusive workplace.',
             'FRIENDLY',
             'OPEN_ARMS',
           ],
           [
-            'It also means integrity: act honestly and transparently, protect confidential information, avoid conflicts of interest, and comply with company policies and the law.',
+            'Then integrity: act honestly and transparently, protect confidential information, avoid conflicts of interest, and comply with company policies and the law.',
             'SERIOUS',
             'HAND_ON_HEART',
           ],
@@ -1666,9 +1623,9 @@ export const MODULES: ModuleDef[] = [
             'HAND_ON_HEART',
           ],
           [
-            'Our code of conduct also covers information security: safeguard customer and company data, use company resources responsibly, follow our cybersecurity policies, and report security incidents immediately.',
+            'The code of conduct also covers information security: safeguard customer and company data, use company resources responsibly, follow our cybersecurity policies, and report security incidents immediately.',
             'SERIOUS',
-            'COUNT_THREE',
+            'NOD',
           ],
         ],
       },
@@ -1679,21 +1636,36 @@ export const MODULES: ModuleDef[] = [
         topic: 'expectations',
         emotion: 'ENCOURAGING',
         segs: [
-          ['Finally, six things we expect from every employee.', 'FRIENDLY', 'OPEN_ARMS'],
+          ['Finally, six things we expect from every Shifter.', 'FRIENDLY', 'OPEN_ARMS'],
           [
-            'Ownership: take responsibility for your tasks, deliverables, commitments and the quality of your work. Collaboration: work well with your team, your manager, other teams and customers.',
+            'Ownership: take responsibility for your tasks, deliverables, commitments and the quality of your work.',
             'NEUTRAL',
+            'COUNT_ONE',
+          ],
+          [
+            'Collaboration: work well with your team, your manager, other teams and our customers.',
+            'FRIENDLY',
             'COUNT_TWO',
           ],
           [
-            'Continuous learning: upgrade your skills, pursue certifications and learn emerging technologies. Customer focus: understand customer needs, act with urgency and professionalism, and keep service standards high.',
+            'Continuous learning: upgrade your skills, pursue certifications and explore emerging technologies.',
             'HOPEFUL',
-            'COUNT_TWO',
+            'COUNT_THREE',
           ],
           [
-            'An innovation mindset: suggest improvements, embrace AI and automation, and drive efficiency. And accountability: be reliable, transparent, communicate on time, and stay committed to results.',
+            'Customer focus: understand what customers need, act with urgency and professionalism, and keep service standards high.',
+            'NEUTRAL',
+            'SHOW_FRONT',
+          ],
+          [
+            'An innovation mindset: suggest improvements, embrace AI and automation, and drive efficiency.',
+            'EXCITED',
+            'POINT_RIGHT',
+          ],
+          [
+            'And accountability: be reliable, be transparent, communicate on time, and stay committed to results.',
             'ENCOURAGING',
-            'COUNT_TWO',
+            'THUMBS_UP',
           ],
         ],
       },
@@ -1791,9 +1763,9 @@ export const MODULES: ModuleDef[] = [
           'Skip the meeting altogether',
           'Explain the next day',
         ],
-        hint: 'Punctuality includes letting stakeholders know about delays.',
+        hint: 'Punctuality includes letting people know about delays.',
         explanation:
-          "Let the people involved know about the delay whenever possible. A quick heads-up respects everyone's time.",
+          "Let the people involved know as early as you can. A quick heads-up respects everyone's time.",
       },
       {
         topic: 'conduct',
@@ -1817,9 +1789,9 @@ export const MODULES: ModuleDef[] = [
           'Keep a copy in your personal cloud storage',
           'Post it online once names are removed',
         ],
-        hint: 'The Integrity and Ethics section uses the word "protect".',
+        hint: 'Integrity includes one word for this: "protect".',
         explanation:
-          'Confidential information is protected and shared only with people authorized to see it. Our customers trust us with their business, and that trust is the product we sell.',
+          'Confidential information is protected and shared only with people authorized to see it. Our customers trust us with their business, and we keep that trust.',
       },
       {
         topic: 'conduct',
@@ -1865,7 +1837,7 @@ export const MODULES: ModuleDef[] = [
     slug: 'compliance-and-workplace-safety',
     title: 'Compliance and Workplace Safety',
     description:
-      'POSH, information security and data protection, and your responsibilities in each.',
+      'POSH, information security and data protection: what each one means, and what you need to do.',
     avatar: 'compliance',
     requiresAcknowledgment: true,
     steps: [
@@ -1876,12 +1848,12 @@ export const MODULES: ModuleDef[] = [
         emotion: 'SERIOUS',
         segs: [
           [
-            "I'm Priya. This section matters a great deal, so I'll ask for your full attention.",
+            "I'm Priya. This section protects you, your colleagues and our customers, so I'll ask for your full attention.",
             'SERIOUS',
             'NOD',
           ],
           [
-            'Compliance is a critical part of our culture and operations. Every employee is expected to follow legal, ethical and organizational standards, so that our workplace stays safe, secure and professional.',
+            'Every employee is expected to follow legal, ethical and organizational standards. That is how our workplace stays safe, secure and professional.',
             'SERIOUS',
             'SHOW_FRONT',
           ],
@@ -1927,7 +1899,7 @@ export const MODULES: ModuleDef[] = [
         emotion: 'EMPATHETIC',
         segs: [
           [
-            'Unacceptable conduct can take three forms. Verbal: sexually suggestive comments, inappropriate jokes or offensive remarks.',
+            'Unacceptable conduct takes three forms. Verbal: sexually suggestive comments, inappropriate jokes or offensive remarks.',
             'SERIOUS',
             'COUNT_ONE',
           ],
@@ -1939,12 +1911,12 @@ export const MODULES: ModuleDef[] = [
           [
             'And digital: inappropriate messages, sharing offensive content, or unwanted communication through email, Teams, WhatsApp or social media.',
             'SERIOUS',
-            'CAUTION',
+            'COUNT_THREE',
           ],
           [
             'If you experience or witness harassment, report it immediately. Contact HR or the Internal Committee, known as the IC. Provide the relevant details and any evidence, and cooperate with the investigation.',
             'SERIOUS',
-            'COUNT_THREE',
+            'CAUTION',
           ],
           [
             'Our commitment to you: zero tolerance toward harassment, fair and confidential investigations, protection against retaliation, and respect for every employee.',
@@ -1968,22 +1940,23 @@ export const MODULES: ModuleDef[] = [
         emotion: 'SERIOUS',
         segs: [
           [
-            "Information and cybersecurity are everyone's responsibility here, including yours, from day one.",
+            "Information security is everyone's responsibility here, including yours, from day one.",
             'SERIOUS',
             'POINT_LEFT',
           ],
           [
-            'We handle customer data, business information, intellectual property, employee information and project documentation. A single security breach can affect our customers, our employees and our business.',
+            'We handle customer data, business information, intellectual property, employee information and project documentation. A single breach can affect our customers, our employees and our business.',
             'SERIOUS',
             'CAUTION',
           ],
           [
-            'Security rests on three principles, often called the CIA triad. Confidentiality: information is accessible only to authorized people.',
+            'Security rests on three principles, often called the CIA triad. Confidentiality: only authorized people can access information.',
             'NEUTRAL',
             'COUNT_ONE',
           ],
+          ['Integrity: information stays accurate and unaltered.', 'NEUTRAL', 'COUNT_TWO'],
           [
-            'Integrity: information stays accurate and unaltered. And availability: systems and data are there when they are needed.',
+            'And availability: systems and data are there when they are needed.',
             'NEUTRAL',
             'COUNT_THREE',
           ],
@@ -2001,17 +1974,17 @@ export const MODULES: ModuleDef[] = [
             'COUNT_ONE',
           ],
           [
-            'With email, verify that the sender is genuine, avoid clicking suspicious links, open attachments only from trusted sources, and report phishing attempts.',
+            'Next, email. Verify that the sender is genuine, avoid clicking suspicious links, open attachments only from trusted sources, and report phishing attempts.',
             'NEUTRAL',
             'COUNT_TWO',
           ],
           [
-            'With devices, use approved devices only, keep them updated, install authorized software only, and report a lost or stolen device immediately.',
+            'Then, devices. Use approved devices only, keep them updated, install authorized software only, and report a lost or stolen device immediately.',
             'NEUTRAL',
             'COUNT_THREE',
           ],
           [
-            'And when you work remotely, use secure networks, connect through the VPN where required, and protect confidential information from anyone around you.',
+            'And when you work remotely, use secure networks, connect through the VPN where required, and keep confidential information away from anyone around you.',
             'SERIOUS',
             'NOD',
           ],
@@ -2023,7 +1996,7 @@ export const MODULES: ModuleDef[] = [
         topic: 'information-security',
         emotion: 'SERIOUS',
         segs: [
-          ['Let me name the threats to watch out for.', 'SERIOUS', 'CAUTION'],
+          ['Four threats to watch out for.', 'SERIOUS', 'CAUTION'],
           [
             'Phishing: fraudulent emails that try to steal your credentials or information. Malware: malicious software designed to damage systems or gain unauthorized access.',
             'SERIOUS',
@@ -2056,7 +2029,7 @@ export const MODULES: ModuleDef[] = [
         emotion: 'SERIOUS',
         segs: [
           [
-            'Data protection makes sure customer, employee and company information is collected, processed, stored and shared responsibly.',
+            'Data protection means customer, employee and company information is collected, processed, stored and shared responsibly.',
             'NEUTRAL',
             'SHOW_FRONT',
           ],
@@ -2084,22 +2057,22 @@ export const MODULES: ModuleDef[] = [
         emotion: 'SERIOUS',
         segs: [
           [
-            'Follow your confidentiality agreements, and access data only when you are authorized to. Comply with company and regulatory requirements at all times.',
+            'Follow your confidentiality agreements, access data only when you are authorized to, and comply with company and regulatory requirements at all times.',
             'SERIOUS',
             'NOD',
           ],
           [
-            'Do use company-approved applications, classify information appropriately, verify recipients before you send an email, and keep your software updated.',
+            'Do: use company-approved applications, classify information appropriately, verify recipients before you send an email, and keep your software updated.',
             'FRIENDLY',
             'THUMBS_UP',
           ],
           [
-            "Don't share passwords, don't forward confidential information without authorization, don't use unauthorized cloud storage, and don't download sensitive data you don't need.",
+            "Don't: share passwords, forward confidential information without authorization, use unauthorized cloud storage, or download sensitive data you don't need.",
             'SERIOUS',
             'CAUTION',
           ],
           [
-            "Please don't store company data on personal devices, and never leave a device unattended and unlocked. If a data incident happens, report it immediately.",
+            'Never store company data on personal devices, and never leave a device unattended and unlocked. If a data incident happens, report it immediately.',
             'SERIOUS',
             'HAND_ON_HEART',
           ],
@@ -2120,22 +2093,22 @@ export const MODULES: ModuleDef[] = [
         emotion: 'ENCOURAGING',
         segs: [
           [
-            "Let's bring it together. For POSH: keep the workplace respectful, report harassment immediately, and support an inclusive culture.",
+            "Let's bring it together. POSH: keep the workplace respectful, report harassment immediately, and support an inclusive culture.",
             'SERIOUS',
             'COUNT_ONE',
           ],
           [
-            'For security: protect your systems, devices and credentials, follow good cybersecurity practice, and report anything suspicious promptly.',
+            'Security: protect your systems, devices and credentials, and report anything suspicious promptly.',
             'SERIOUS',
             'COUNT_TWO',
           ],
           [
-            'For data protection: safeguard customer and company information, access data only on a need-to-know basis, and respect privacy and confidentiality.',
+            'Data protection: safeguard customer and company information, access data only on a need-to-know basis, and respect privacy and confidentiality.',
             'SERIOUS',
             'COUNT_THREE',
           ],
           [
-            "And here's the simple rule to remember: respect people, protect information, follow policies, and report concerns promptly.",
+            'And one simple rule covers all three: respect people, protect information, follow policies, and report concerns promptly.',
             'ENCOURAGING',
             'THUMBS_UP',
           ],
@@ -2277,7 +2250,7 @@ export const MODULES: ModuleDef[] = [
         ],
         hint: 'One wrong address can expose sensitive information.',
         explanation:
-          'Always verify recipients before sending. A mistyped address is one of the most common causes of data leakage.',
+          'Always verify recipients before sending. A mistyped address is an easy way for sensitive information to reach the wrong person.',
       },
       {
         topic: 'summary',
@@ -2302,7 +2275,7 @@ export const MODULES: ModuleDef[] = [
     slug: 'business-units',
     title: 'Business Units',
     description:
-      'How our delivery teams are organized, what each one does, and how teams work together.',
+      'Meet the five delivery teams, hear from the people who represent them, and see how they work together.',
     avatar: 'business',
     requiresAcknowledgment: false,
     steps: [
@@ -2313,17 +2286,17 @@ export const MODULES: ModuleDef[] = [
         emotion: 'EXCITED',
         segs: [
           [
-            "Hey, I'm Kabir! Let me show you how our delivery teams are organized, and where you fit in.",
+            "Hey, I'm Kabir! Time for a tour of our delivery teams, and a look at where you fit in.",
             'EXCITED',
             'WAVE',
           ],
           [
-            'We have five areas: the Cloud Practice; Data, Analytics and Enterprise Intelligence; Microsoft Business Applications; the AI COE; and Business Process Services.',
+            'There are five: the Cloud Practice; Data, Analytics and Enterprise Intelligence; Microsoft Business Applications; the AI COE; and Business Process Services.',
             'FRIENDLY',
-            'COUNT_THREE',
+            'SHOW_FRONT',
           ],
           [
-            "Each unit's own representative will come and tell you about themselves and their work. Your own unit goes first!",
+            "I won't do the talking, though. Each unit's own representative will tell you about their work. And your own unit goes first!",
             'CHEERFUL',
             'POINT_RIGHT',
           ],
@@ -2343,7 +2316,7 @@ export const MODULES: ModuleDef[] = [
             'OPEN_ARMS',
           ],
           [
-            'Our work includes enterprise-scale Salesforce implementations, with Agentforce, Data Cloud and Field Service, building on our DemandBlue heritage as a Salesforce Summit Partner.',
+            'A big part of that is enterprise-scale Salesforce work, with Agentforce, Data Cloud and Field Service, building on our DemandBlue heritage as a Salesforce Summit Partner.',
             'NEUTRAL',
             'SHOW_FRONT',
           ],
@@ -2364,7 +2337,7 @@ export const MODULES: ModuleDef[] = [
           [
             "Hi, I'm Kumar Vellore, and I lead Data, Analytics and Enterprise Intelligence.",
             'FRIENDLY',
-            'WAVE',
+            'NOD',
           ],
           [
             'I believe the future belongs to organizations that combine data, AI and human judgment.',
@@ -2372,12 +2345,12 @@ export const MODULES: ModuleDef[] = [
             'OPEN_ARMS',
           ],
           [
-            'My team modernizes data platforms with our LevelShift Data Modernization Framework, and connects systems through enterprise integration on Boomi, MuleSoft, Workato and Azure.',
+            'My team does three things. We modernize data platforms with our LevelShift Data Modernization Framework. We connect systems through enterprise integration. And we look after DevOps and Test Data Management.',
             'NEUTRAL',
-            'COUNT_TWO',
+            'COUNT_THREE',
           ],
           [
-            'We also cover DevOps and Test Data Management with Perforce Delphix. We are a Microsoft Fabric Featured Partner and a strategic Databricks partner.',
+            'We are a Microsoft Fabric Featured Partner and a strategic Databricks partner.',
             'PROUD',
             'SHOW_FRONT',
           ],
@@ -2397,7 +2370,7 @@ export const MODULES: ModuleDef[] = [
             'POINT_LEFT',
           ],
           [
-            'We work with Dynamics 365 for ERP and CRM, covering advisory, migration, custom development and support. We are a Microsoft Solutions Partner.',
+            'We work with Dynamics 365 for ERP and CRM, from advisory and migration to custom development and support. And we are a Microsoft Solutions Partner.',
             'PROUD',
             'SHOW_FRONT',
           ],
@@ -2413,14 +2386,14 @@ export const MODULES: ModuleDef[] = [
           ["Hey there, I'm Gana from the AI COE, our AI Center of Excellence!", 'EXCITED', 'WAVE'],
           ['AI runs through everything we do at LevelShift.', 'EXCITED', 'OPEN_ARMS'],
           [
-            'We help customers move AI from pilot to production, across six disciplines: AI strategy, AI architecture, data governance for AI, data and platform engineering, AI development, and change management and adoption.',
+            'Our job is to move AI from pilot to production. That takes strategy, architecture and data governance, then engineering and development, and finally helping people adopt it.',
             'NEUTRAL',
             'COUNT_THREE',
           ],
           [
-            'We offer more than one hundred and fifty pre-built agents, so customers can get value quickly.',
+            'And with more than one hundred and fifty pre-built agents, customers see value quickly.',
             'PROUD',
-            'SHOW_FRONT',
+            'THUMBS_UP',
           ],
         ],
       },
@@ -2434,12 +2407,12 @@ export const MODULES: ModuleDef[] = [
           [
             "Hello, I'm Madhavi Parimelazhagan, our Director of KPO Operations, and I lead Business Process Services.",
             'FRIENDLY',
-            'WAVE',
+            'NOD',
           ],
           [
             'My team combines AI and machine learning workflows with human review, for medical record review, lease management, financial data processing, data management and contract management.',
             'NEUTRAL',
-            'COUNT_THREE',
+            'SHOW_FRONT',
           ],
           [
             'The technology does the heavy lifting, and our people make sure every result is right.',
@@ -2448,6 +2421,7 @@ export const MODULES: ModuleDef[] = [
           ],
         ],
       },
+      { type: 'QUESTION', pool: 'business-units' },
       {
         type: 'VIDEO',
         title: 'How Teams Work Together',
@@ -2460,22 +2434,25 @@ export const MODULES: ModuleDef[] = [
             'OPEN_ARMS',
           ],
           [
-            'Our units are supported by Strategic Accounts, led by Thiyagarajan Velayutham, and by company-wide functions: operations, technology, finance and compliance, and marketing, each led by a member of our leadership team.',
+            'Behind them are Strategic Accounts and our company-wide functions: operations, technology, finance and compliance, and marketing.',
             'NEUTRAL',
-            'COUNT_THREE',
+            'SHOW_FRONT',
           ],
           [
-            "So whichever unit you join, you'll work across teams, share what you know, and solve problems together. That's how we deliver one LevelShift to every customer.",
+            "So whichever unit you join, you'll work across teams, share what you know, and solve problems together. That's how every customer gets one LevelShift.",
             'CHEERFUL',
             'THUMBS_UP',
           ],
         ],
       },
-      { type: 'QUESTION', pool: 'business-units' },
       {
         type: 'TRANSITION',
         segs: [
-          ["That's the big picture. Anika will wrap things up for you.", 'CHEERFUL', 'POINT_RIGHT'],
+          [
+            "That's the big picture. One last stop: Anika will wrap things up for you.",
+            'CHEERFUL',
+            'POINT_RIGHT',
+          ],
         ],
       },
     ],
@@ -2517,7 +2494,7 @@ export const MODULES: ModuleDef[] = [
         ],
         hint: 'It is led by Kumar Vellore.',
         explanation:
-          'Data, Analytics and Enterprise Intelligence, led by Kumar Vellore, covers data modernization, enterprise integration, and DevOps and test data management.',
+          'Data, Analytics and Enterprise Intelligence, led by Kumar Vellore, covers data modernization, enterprise integration, and DevOps and Test Data Management.',
       },
       {
         topic: 'business-units',
@@ -2541,7 +2518,7 @@ export const MODULES: ModuleDef[] = [
   {
     slug: 'induction-conclusion',
     title: 'Induction Conclusion',
-    description: 'Recap, key takeaways, next steps and your feedback.',
+    description: 'A quick look back, three things to remember, and what happens next.',
     avatar: 'closing',
     requiresAcknowledgment: false,
     steps: [
@@ -2553,23 +2530,23 @@ export const MODULES: ModuleDef[] = [
         segs: [
           ["Congratulations! You've made it through the whole journey.", 'EXCITED', 'APPLAUD'],
           [
-            "I'm Anika, and it's my job to wrap things up. Let's take a quick look back at everything you've covered.",
+            "I'm Anika, and it's my job to wrap things up. Here's a quick look back.",
             'PROUD',
             'OPEN_ARMS',
           ],
           [
-            'You learned who we are: your AI transformation partner, formed from PreludeSys, DemandBlue and DemandDynamics, helping enterprises become AI-native.',
+            'You learned who we are: an AI transformation partner, formed from PreludeSys, DemandBlue and DemandDynamics, helping enterprises become AI-native.',
             'NEUTRAL',
             'COUNT_ONE',
           ],
           [
-            'You met our founders and leadership team, and heard what they believe. And you discovered our culture: Shifters, people first, and humans in control of AI.',
+            'You met our founders and leaders, and discovered our culture: Shifters, people first, and humans in control of AI.',
             'FRIENDLY',
             'COUNT_TWO',
           ],
           [
-            'You went through our policies and the compliance essentials, POSH, information security and data protection, and toured our delivery teams.',
-            'SERIOUS',
+            'And you covered our policies, the compliance essentials, and the teams that deliver for our customers.',
+            'NEUTRAL',
             'COUNT_THREE',
           ],
         ],
@@ -2592,7 +2569,7 @@ export const MODULES: ModuleDef[] = [
             'COUNT_TWO',
           ],
           [
-            "Three: speak up early. Respect people, protect information, follow policies, and report concerns promptly, whether it's a project risk, a security threat or a colleague being treated badly.",
+            "Three: speak up early. Whether it's a project risk, a security threat or a colleague being treated badly, report it promptly.",
             'SERIOUS',
             'COUNT_THREE',
           ],
@@ -2611,12 +2588,12 @@ export const MODULES: ModuleDef[] = [
             'POINT_RIGHT',
           ],
           [
-            'Take some time to read the official HR policy documents, and if you have questions about anything you saw today, just ask your manager or HR.',
+            'Take some time to read the official HR policy documents. And if you have questions about anything you saw today, just ask your manager or HR.',
             'FRIENDLY',
             'NOD',
           ],
           [
-            'Before you go, please share your feedback on the next screen. It helps us improve this induction for everyone who joins after you.',
+            'One last favour: please share your feedback on the next screen. It helps us make this induction better for everyone who joins after you.',
             'HOPEFUL',
             'HAND_ON_HEART',
           ],

@@ -111,7 +111,6 @@ describe('role guards on real routes', () => {
       'policyChat',
       'feedback',
       'summary',
-      'certificate',
     ]) {
       expect(allowed(LearnerController, method), method).toEqual([
         'LEARNER',

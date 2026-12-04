@@ -34,10 +34,11 @@ describe('LoginThrottle', () => {
 
 describe('sessionRevoked', () => {
   const changed = new Date(1_700_000_000_500);
-  it('refuses tokens issued before the change and accepts ones from the same second on', () => {
-    expect(sessionRevoked(1_699_999_999, changed)).toBe(true);
-    expect(sessionRevoked(1_700_000_000, changed)).toBe(false);
-    expect(sessionRevoked(1_700_000_001, changed)).toBe(false);
+  it('refuses tokens issued before the change, even earlier in the same second', () => {
+    expect(sessionRevoked(1_699_999_999_000, changed)).toBe(true);
+    expect(sessionRevoked(1_700_000_000_300, changed)).toBe(true);
+    expect(sessionRevoked(1_700_000_000_500, changed)).toBe(false);
+    expect(sessionRevoked(1_700_000_001_000, changed)).toBe(false);
     expect(sessionRevoked(1, null)).toBe(false);
   });
 });

@@ -1,4 +1,5 @@
 /** Pieces shared by the content screens: data hooks, review buttons, script editor, presenter preview. */
+import { askText } from '../components/dialogs';
 import {
   EMOTIONS,
   GESTURES,
@@ -88,7 +89,11 @@ export function WorkflowButtons({
   const run = async (action: ReviewAction) => {
     let comment = '';
     if (action === 'reject') {
-      const typed = window.prompt('What needs to change? (optional)');
+      const typed = await askText('What needs to change? (optional)', {
+        title: 'Send back',
+        confirmLabel: 'Send back',
+        multiline: true,
+      });
       if (typed === null) return;
       comment = typed;
     }
@@ -99,6 +104,8 @@ export function WorkflowButtons({
       await refresh();
     } catch (err) {
       setError(errorMessage(err));
+      // A refused action can still change the item (governance sends it back to draft), so reload.
+      await refresh().catch(() => undefined);
     } finally {
       setBusy(false);
     }

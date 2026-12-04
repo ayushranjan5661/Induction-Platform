@@ -740,9 +740,15 @@ export function PlayerPage(): ReactElement {
             <>
               <ControlButton
                 label="Previous step"
-                onClick={() =>
-                  idx > 0 && setCursor({ modId: mod.id, stepId: steps[idx - 1]?.id ?? null })
-                }
+                onClick={() => {
+                  // Replay skips questions and acknowledgments forward on its own, so stepping
+                  // back onto one would bounce straight here again: go to the step before it.
+                  const back = steps
+                    .slice(0, Math.max(0, idx))
+                    .reverse()
+                    .find((s) => s.type !== 'QUESTION' && s.type !== 'ACKNOWLEDGMENT');
+                  if (back) setCursor({ modId: mod.id, stepId: back.id });
+                }}
               >
                 <Icon name="prev" />
               </ControlButton>

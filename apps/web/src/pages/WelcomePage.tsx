@@ -36,9 +36,17 @@ export function WelcomePage(): ReactElement {
   const { firstName, modules, position, access } = induction.data;
   const host = modules[0]?.avatar;
   const finished = position.status === 'COMPLETED';
+  // Started, every published module done, but not finished: a module is still being prepared
+  // (for example back in draft for review). There is no step to resume, so the player would
+  // send them straight back here; offer a replay of what they finished instead.
+  const caughtUp =
+    !finished &&
+    position.status === 'IN_PROGRESS' &&
+    !position.currentModuleId &&
+    modules.some((m) => m.progress === 'COMPLETED');
   const start = () => {
     sfx.click();
-    navigate(finished ? '/complete' : '/induction');
+    navigate(finished || caughtUp ? '/induction?from=start' : '/induction');
   };
 
   return (
@@ -68,8 +76,10 @@ export function WelcomePage(): ReactElement {
           </h1>
           <p className="mt-5 text-lg text-blue-100 lg:text-xl">
             {finished
-              ? 'You have completed your induction. Open your summary to see how you did.'
-              : 'Our presenters will walk you through the company, one short module at a time. Your place is saved, so you can stop and pick up later.'}
+              ? 'You have completed your induction. Watch it again whenever you like, or open your summary to see how you did.'
+              : caughtUp
+                ? "You have finished every module that is available right now. The rest of your induction will open here as soon as it is ready; until then you can replay any module you've done."
+                : 'Our presenters will walk you through the company, one short module at a time. Your place is saved, so you can stop and pick up later.'}
           </p>
           <div className="mt-8 grid gap-4 sm:grid-cols-2">
             <button
@@ -86,8 +96,10 @@ export function WelcomePage(): ReactElement {
                 {!access.induction
                   ? 'Not open on your account at the moment. Please contact HR.'
                   : finished
-                    ? 'You have finished: view your summary'
-                    : position.status === 'IN_PROGRESS'
+                    ? 'You have finished: watch it again from the start'
+                    : caughtUp
+                      ? 'All caught up: replay your modules'
+                      : position.status === 'IN_PROGRESS'
                       ? 'Resume where you left off'
                       : 'Meet our presenters, module by module'}
               </span>
@@ -112,6 +124,18 @@ export function WelcomePage(): ReactElement {
               </span>
             </button>
           </div>
+          {finished && (
+            <button
+              type="button"
+              onClick={() => {
+                sfx.click();
+                navigate('/complete');
+              }}
+              className="mt-5 text-sm text-blue-100 underline hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              View your summary
+            </button>
+          )}
         </section>
 
         {host && (

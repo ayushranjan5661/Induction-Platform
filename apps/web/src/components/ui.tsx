@@ -5,10 +5,12 @@ import type {
   InputHTMLAttributes,
   ReactElement,
   ReactNode,
+  Ref,
   SelectHTMLAttributes,
   TextareaHTMLAttributes,
 } from 'react';
 import { useEffect, useRef } from 'react';
+import { askConfirm } from './dialogs';
 
 const cx = (...parts: (string | false | null | undefined)[]): string =>
   parts.filter(Boolean).join(' ');
@@ -27,7 +29,11 @@ export function Button({
   small,
   className,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; small?: boolean }): ReactElement {
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: Variant;
+  small?: boolean;
+  ref?: Ref<HTMLButtonElement>;
+}): ReactElement {
   return (
     <button
       type="button"
@@ -257,8 +263,13 @@ export function Modal({
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
-      if (edited.current && !window.confirm('Close without saving your changes?')) return;
-      onClose();
+      if (!edited.current) return onClose();
+      void askConfirm('Close without saving your changes?', {
+        title: 'Discard changes?',
+        confirmLabel: 'Discard',
+        cancelLabel: 'Keep editing',
+        danger: true,
+      }).then((ok) => ok && onClose());
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -268,6 +279,7 @@ export function Modal({
   };
 
   return (
+    // Centred on screen; `my-auto` keeps it centred when it fits and scrollable from the top when not.
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 sm:p-8">
       <div
         role="dialog"
@@ -275,7 +287,10 @@ export function Modal({
         aria-label={title}
         onInput={markEdited}
         onChange={markEdited}
-        className={cx('w-full rounded-2xl bg-white p-6 shadow-xl', wide ? 'max-w-4xl' : 'max-w-xl')}
+        className={cx(
+          'my-auto w-full rounded-2xl bg-white p-6 shadow-xl',
+          wide ? 'max-w-4xl' : 'max-w-xl',
+        )}
       >
         <div className="mb-4 flex items-center justify-between gap-4">
           <h2 className="text-lg font-semibold text-slate-900">{title}</h2>

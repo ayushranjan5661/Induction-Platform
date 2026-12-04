@@ -46,6 +46,7 @@ import {
 } from './auth.types';
 import { LoginThrottle } from './login-throttle';
 import { hashPassword, verifyPassword } from './password';
+import { SuperAdminService } from './super-admin.service';
 
 /** Most per-tab session cookies a browser keeps (both apps together); the oldest go first. */
 const MAX_TAB_SESSIONS = 12;
@@ -64,6 +65,7 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly prisma: PrismaService,
+    private readonly superAdmin: SuperAdminService,
   ) {}
 
   /** Candidates get the candidate app's cookie, staff the staff app's; one per browser tab. */
@@ -238,6 +240,13 @@ export class AuthController {
   ): Promise<LoginResultDto> {
     const user = await this.prisma.user.findUnique({ where: { id: actor.id } });
     if (!user) throw new UnauthorizedException('Please sign in');
+    // The Super Admin's password comes from SUPER_ADMIN_PASSWORD and is re-applied at every
+    // startup, so a change here would silently revert on the next restart.
+    if (this.superAdmin.isSuperAdmin(user.email)) {
+      throw new BadRequestException(
+        "The Super Admin's password is set in the server configuration (SUPER_ADMIN_PASSWORD). Change it there and restart the API.",
+      );
+    }
     if (user.passwordHash && !(await verifyPassword(body.currentPassword, user.passwordHash))) {
       throw new BadRequestException('Your current password is not right');
     }

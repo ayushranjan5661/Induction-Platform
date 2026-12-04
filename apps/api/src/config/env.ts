@@ -17,6 +17,10 @@ export const EnvSchema = z.object({
   CANDIDATE_LOGIN_URL: z.string().url('CANDIDATE_LOGIN_URL must be a full URL').optional(),
   // 'dev' adds the one-click demo sign-in (never in production); 'password' switches it off.
   AUTH_PROVIDER: z.enum(['dev', 'password']).default('dev'),
+  // Which proxies may report the client's address (Express 'trust proxy'). 'loopback' trusts only a
+  // proxy on this machine, such as Vite in development; set the hop count or subnet behind a
+  // production load balancer.
+  TRUST_PROXY: z.string().min(1).default('loopback'),
   JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters'),
   // Optional: encrypts staff default passwords shown to admins. Derived from JWT_SECRET when unset.
   CREDENTIALS_KEY: z.string().min(32, 'CREDENTIALS_KEY must be at least 32 characters').optional(),

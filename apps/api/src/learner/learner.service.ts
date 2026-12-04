@@ -10,7 +10,6 @@ import {
   type AttemptResponseDto,
   type AvatarDto,
   type CandidateAccess,
-  type CertificateDto,
   type Clip,
   type FeedbackInput,
   type InductionDto,
@@ -626,7 +625,10 @@ export class LearnerService {
     await this.requireInduction(user.id);
     const state = await this.loadState(user);
     const mod = state.modules.find((m) => m.id === moduleId);
-    const step = mod?.steps.find((s) => s.type === 'ACKNOWLEDGMENT' && s.topic === topic);
+    // Prefer the learner's current step, in case two acknowledgment steps share a topic.
+    const matches = mod?.steps.filter((s) => s.type === 'ACKNOWLEDGMENT' && s.topic === topic);
+    const step =
+      matches?.find((s) => s.id === state.position?.stepId) ?? (matches ? matches[0] : undefined);
     if (!mod || !step) throw new NotFoundException('Acknowledgment not found');
     this.requireCurrentStep(state, step.id);
 
@@ -657,11 +659,6 @@ export class LearnerService {
       create: { userId: user.id, ...input },
     });
     return { ok: true };
-  }
-
-  /** The completion certificate, issued by SP5 only when the evidence is valid. */
-  async getCertificate(user: AuthUser): Promise<CertificateDto | null> {
-    return this.finalizer.certificate(user.id);
   }
 
   async getSummary(user: AuthUser): Promise<SummaryDto> {

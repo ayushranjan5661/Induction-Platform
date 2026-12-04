@@ -64,7 +64,7 @@ export const EVIDENCE_INTEGRITIES = ['VALID', 'INVALID', 'INCOMPLETE'] as const;
 export const EvidenceIntegritySchema = z.enum(EVIDENCE_INTEGRITIES);
 export type EvidenceIntegrity = z.infer<typeof EvidenceIntegritySchema>;
 
-/** SP5 handover outcome: ready (certificate issued), incomplete evidence, or an escalated exception. */
+/** SP5 handover outcome: ready (valid evidence), incomplete evidence, or an escalated exception. */
 export const HANDOVER_STATUSES = ['READY', 'INCOMPLETE', 'EXCEPTION'] as const;
 export const HandoverStatusSchema = z.enum(HANDOVER_STATUSES);
 export type HandoverStatus = z.infer<typeof HandoverStatusSchema>;

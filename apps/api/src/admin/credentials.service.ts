@@ -56,6 +56,8 @@ export class CredentialsService {
                 inviteTokenHash: invite.hash,
                 inviteTokenEnc: this.box.encrypt(invite.token),
                 inviteExpiresAt: expires,
+                // A new link cuts off the old one, including sessions already opened with it.
+                sessionsValidFrom: new Date(),
               }
             : {}),
         },

@@ -1,3 +1,4 @@
+import { askConfirm } from '../components/dialogs';
 import {
   AGENT_IDS,
   AGENT_INFO,
@@ -120,9 +121,11 @@ function ControlsSection(): ReactElement {
     if (
       patch.enabled === false &&
       c.agentId === 'orchestrator' &&
-      !window.confirm(
-        'Switch off the orchestrator? Every agent stops until it is switched on again.',
-      )
+      !(await askConfirm('Every agent stops until it is switched on again.', {
+        title: 'Switch off the orchestrator?',
+        confirmLabel: 'Switch off',
+        danger: true,
+      }))
     ) {
       return;
     }

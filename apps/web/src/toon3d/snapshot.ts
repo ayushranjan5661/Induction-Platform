@@ -18,12 +18,19 @@ export interface SnapshotOptions {
 const cache = new Map<string, Promise<string | null>>();
 let queue: Promise<unknown> = Promise.resolve();
 
+/**
+ * Waits for a fresh task. Chained promise callbacks run back to back as microtasks, so without
+ * this a grid of 20 thumbnails is built in one long block and the page cannot paint or respond
+ * until the last one is done. Yielding between pictures lets each appear as it is ready.
+ */
+const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
 /** A PNG data URL of the presenter standing in the given expression, or null without WebGL. */
 export function toonSnapshot(look: ToonLook, o: SnapshotOptions): Promise<string | null> {
   const key = JSON.stringify([look, o.emotion, o.portrait, o.width, o.height]);
   let hit = cache.get(key);
   if (!hit) {
-    hit = queue.then(() => render(look, o));
+    hit = queue.then(nextTask).then(() => render(look, o));
     queue = hit.catch(() => null);
     cache.set(key, hit);
   }

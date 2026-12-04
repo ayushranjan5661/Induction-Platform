@@ -1,35 +1,13 @@
 import { Logo } from '../components/Logo';
 import { BackToPanel } from '../components/BackToPanel';
-import type { CertificateDto, SummaryDto } from '@induction/shared';
+import type { SummaryDto } from '@induction/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactElement } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { Avatar } from '../avatar/Avatar';
+import { LoginPortrait } from '../avatar/LoginPortrait';
 import { Button, ErrorNote, Loading, Textarea, formatDate } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { useLogout } from '../lib/auth';
-
-const HOST = {
-  name: 'Maya',
-  energy: 1.1,
-  themeColor: '#2563EB',
-  appearance: {
-    skin: '#C68B5E',
-    hair: '#2B1B12',
-    figure: 'feminine' as const,
-    build: 'regular' as const,
-    top: 'jacket' as const,
-    bottom: 'skirt' as const,
-    pants: '#1F2A44',
-    shoes: '#3B2B25',
-    hairStyle: 'long' as const,
-    outfit: '#2563EB',
-    shirt: '#FFFFFF',
-    glasses: false,
-    beard: false,
-    earrings: true,
-  },
-};
 
 export function CompletePage(): ReactElement {
   const queryClient = useQueryClient();
@@ -42,12 +20,6 @@ export function CompletePage(): ReactElement {
   const [comment, setComment] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [clap, setClap] = useState(1);
-  const certificate = useQuery({
-    queryKey: ['certificate'],
-    queryFn: () => api.get<{ certificate: CertificateDto | null }>('/certificate'),
-    enabled: summary.data?.status === 'COMPLETED',
-  });
 
   if (summary.isLoading) return <Loading what="Loading your summary" />;
   if (summary.isError || !summary.data) {
@@ -66,7 +38,6 @@ export function CompletePage(): ReactElement {
     try {
       await api.post('/feedback', { rating, comment });
       await queryClient.invalidateQueries({ queryKey: ['summary'] });
-      setClap((n) => n + 1);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -97,13 +68,9 @@ export function CompletePage(): ReactElement {
             You completed your induction
             {data.completedAt ? ` on ${formatDate(data.completedAt)}` : ''}. Welcome to the team.
           </p>
-          <div className="mt-4 h-80">
-            <Avatar
-              avatar={HOST}
-              emotion="EXCITED"
-              gesture={{ name: 'APPLAUD', nonce: clap }}
-              className="h-full w-full"
-            />
+          <div className="relative mt-6 h-[26rem] sm:h-[32rem]">
+            <div className="absolute bottom-0 left-1/2 h-[55%] w-[80%] -translate-x-1/2 rounded-full bg-brand-cyan/20 blur-3xl" />
+            <LoginPortrait className="absolute inset-0 h-full w-full drop-shadow-2xl [mask-image:linear-gradient(to_bottom,black_82%,transparent)]" />
           </div>
         </section>
 
@@ -172,47 +139,14 @@ export function CompletePage(): ReactElement {
             )}
           </div>
 
-          {certificate.data?.certificate && (
-            <Certificate certificate={certificate.data.certificate} />
-          )}
-
           <Link
-            to="/welcome"
+            to="/induction?from=start"
             className="inline-block text-sm text-blue-100 underline hover:text-white"
           >
-            Back to your modules (you can replay any of them)
+            Watch your induction again
           </Link>
         </section>
       </main>
-    </div>
-  );
-}
-
-/** Issued by the finalize agent only when the session evidence is valid (blueprint SP5). */
-function Certificate({ certificate }: { certificate: CertificateDto }): ReactElement {
-  return (
-    <div className="certificate rounded-2xl border-4 border-double border-amber-400 bg-white p-6 text-slate-900">
-      <p className="text-xs font-semibold uppercase tracking-widest text-amber-600">
-        Certificate of completion
-      </p>
-      <h2 className="mt-2 text-2xl font-semibold">{certificate.name}</h2>
-      <p className="mt-1 text-sm text-slate-600">
-        completed the LevelShift induction on {formatDate(certificate.issuedAt)}.
-      </p>
-      <ul className="mt-3 space-y-0.5 text-xs text-slate-600">
-        {certificate.modules.map((m, i) => (
-          // Titles need not be unique; the list never reorders.
-          <li key={`${i}-${m.manifestHash}`}>
-            {m.title} <span className="text-slate-400">v{m.version}</span>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-3 font-mono text-[11px] text-slate-500">
-        Serial {certificate.serial} · evidence {certificate.evidenceDigest.slice(0, 16)}
-      </p>
-      <Button small className="mt-3 print:hidden" onClick={() => window.print()}>
-        Print or save as PDF
-      </Button>
     </div>
   );
 }

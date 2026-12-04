@@ -30,7 +30,8 @@ export default defineConfig(({ mode }) => {
     server: {
       port: candidate ? 5174 : 5173,
       strictPort: true,
-      proxy: { '/api': { target: 'http://localhost:3000', changeOrigin: true } },
+      // xfwd: pass the browser's address on, so the API's per-address sign-in limit sees it.
+      proxy: { '/api': { target: 'http://localhost:3000', changeOrigin: true, xfwd: true } },
     },
     preview: { port: candidate ? 4174 : 4173 },
   };

@@ -1,6 +1,5 @@
 import {
   AGENT_IDS,
-  type CertificateDto,
   type HandoverDto,
   type HandoverStatus,
   type InsightsDto,
@@ -11,7 +10,6 @@ import { PrismaService } from '../prisma/prisma.service';
 import { fullName, manifestOf } from './content-snapshot';
 import {
   average,
-  certificateSerial,
   evaluateIntegrity,
   evidenceDigest,
   handoverStatus,
@@ -29,9 +27,10 @@ interface Pointers {
 
 /**
  * SP5 agent: finalize, handover and continuous improvement. When a learner finishes, it checks
- * completion from the terminal checkpoint, locks eligibility, classifies the evidence, issues a
- * certificate with evidence pointers only when the evidence is valid, and escalates only invalid
- * evidence (HITL tier 1: notify). It also computes the improvement signals.
+ * completion from the terminal checkpoint, locks eligibility, classifies the evidence, records
+ * the handover status with evidence pointers, and escalates only invalid evidence (HITL tier 1:
+ * notify). It also computes the improvement signals. (No certificates: removed at the owner's
+ * request.)
  */
 @Injectable()
 export class FinalizeAgent {
@@ -60,7 +59,7 @@ export class FinalizeAgent {
         const completedAt = enrollment.completedAt ?? new Date();
 
         // Evidence capture began with the version registry: modules finished before then have none.
-        const [progress, evidence, acks, published, firstPublished, registryStart, existing] =
+        const [progress, evidence, acks, published, firstPublished, registryStart] =
           await Promise.all([
             this.prisma.moduleProgress.findMany({ where: { userId, status: 'COMPLETED' } }),
             // Only what the checks need: transcripts and expressions are not read here.
@@ -86,7 +85,6 @@ export class FinalizeAgent {
               orderBy: { publishedAt: 'asc' },
               select: { publishedAt: true },
             }),
-            this.prisma.completion.findUnique({ where: { userId } }),
           ]);
         const completed = new Set(progress.map((p) => p.moduleId));
         const startMs = registryStart?.publishedAt.getTime();
@@ -200,23 +198,13 @@ export class FinalizeAgent {
           });
         }
 
-        // A certificate, once issued, is kept; it is only ever issued for valid evidence.
-        const serial =
-          existing?.certificateSerial ??
-          (status === 'READY' && digest ? certificateSerial(completedAt, digest) : null);
         const data = {
           integrity,
           status,
           reasons,
-          certificateSerial: status === 'READY' ? serial : (existing?.certificateSerial ?? null),
           evidenceDigest: digest,
           pointers: pointers as unknown as Prisma.InputJsonObject,
           evidenceCount: evidence.length,
-          // Issued only with a serial: READY with no evidence (legacy modules only) has none.
-          issuedAt:
-            status === 'READY' && serial
-              ? (existing?.issuedAt ?? new Date())
-              : (existing?.issuedAt ?? null),
         };
         await this.prisma.completion.upsert({
           where: { userId },
@@ -238,26 +226,6 @@ export class FinalizeAgent {
         };
       },
     );
-  }
-
-  async certificate(userId: string): Promise<CertificateDto | null> {
-    const row = await this.prisma.completion.findUnique({
-      where: { userId },
-      include: { user: { select: { firstName: true, lastName: true } } },
-    });
-    if (!row || row.status !== 'READY' || !row.certificateSerial || !row.issuedAt) return null;
-    const pointers = row.pointers as unknown as Pointers;
-    return {
-      serial: row.certificateSerial,
-      name: fullName(row.user),
-      issuedAt: row.issuedAt.toISOString(),
-      modules: (pointers.modules ?? []).map((m) => ({
-        title: m.title,
-        version: m.version,
-        manifestHash: m.manifestHash,
-      })),
-      evidenceDigest: row.evidenceDigest ?? '',
-    };
   }
 
   async handovers(): Promise<HandoverDto[]> {
@@ -284,9 +252,7 @@ export class FinalizeAgent {
       integrity: r.integrity,
       status: r.status,
       reasons: r.reasons,
-      certificateSerial: r.certificateSerial,
       evidenceCount: r.evidenceCount,
-      issuedAt: r.issuedAt?.toISOString() ?? null,
       lockedAt: r.user.learnerContext?.lockedAt?.toISOString() ?? null,
       updatedAt: r.updatedAt.toISOString(),
     }));

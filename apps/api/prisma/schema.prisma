@@ -651,23 +651,20 @@ model SessionEvidence {
   @@index([moduleId, createdAt])
 }
 
-/// SP5 output: completion, evidence integrity, certificate and handover status per learner.
+/// SP5 output: completion, evidence integrity and handover status per learner (no certificates).
 model Completion {
-  id                String            @id @default(cuid())
-  userId            String            @unique
-  user              User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  integrity         EvidenceIntegrity
-  status            HandoverStatus
-  reasons           String[]
-  // Issued only when integrity is VALID; kept on re-runs.
-  certificateSerial String?           @unique
-  evidenceDigest    String?
+  id             String            @id @default(cuid())
+  userId         String            @unique
+  user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  integrity      EvidenceIntegrity
+  status         HandoverStatus
+  reasons        String[]
+  evidenceDigest String?
   // { modules: [{ moduleId, title, version, manifestHash }] } evidence pointers.
-  pointers          Json              @default("{}")
-  evidenceCount     Int               @default(0)
-  issuedAt          DateTime?
-  createdAt         DateTime          @default(now())
-  updatedAt         DateTime          @updatedAt
+  pointers       Json              @default("{}")
+  evidenceCount  Int               @default(0)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
 
   @@index([status])
 }

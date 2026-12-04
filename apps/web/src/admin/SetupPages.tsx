@@ -1,4 +1,5 @@
 /** Business units, users (with CSV import) and the review queue. */
+import { askConfirm } from '../components/dialogs';
 import {
   ROLES,
   type AdminUserDto,
@@ -47,7 +48,14 @@ export function BusinessUnitsPage(): ReactElement {
   if (units.isError || !units.data) return <ErrorNote>{errorMessage(units.error)}</ErrorNote>;
 
   const remove = async (unit: BusinessUnitDto) => {
-    if (!window.confirm(`Delete the business unit "${unit.name}"?`)) return;
+    if (
+      !(await askConfirm(`Delete the business unit "${unit.name}"?`, {
+        title: 'Delete business unit?',
+        confirmLabel: 'Delete',
+        danger: true,
+      }))
+    )
+      return;
     setError('');
     try {
       await api.del(`/admin/business-units/${unit.id}`);
@@ -273,9 +281,10 @@ export function UsersPage(): ReactElement {
     if (!viewing) return;
     const { user } = viewing;
     if (
-      !window.confirm(
+      !(await askConfirm(
         `Set a new default password for ${user.firstName} ${user.lastName}? Their current password will stop working.`,
-      )
+        { title: 'Reset password?', confirmLabel: 'Reset password', danger: true },
+      ))
     )
       return;
     setResetting(true);
@@ -298,9 +307,10 @@ export function UsersPage(): ReactElement {
   const remove = async (user: AdminUserDto) => {
     const name = `${user.firstName} ${user.lastName}`.trim();
     if (
-      !window.confirm(
+      !(await askConfirm(
         `Permanently delete ${name}'s account? They lose access straight away. Their past actions stay in the audit history. This cannot be undone.`,
-      )
+        { title: 'Delete account?', confirmLabel: 'Delete', danger: true },
+      ))
     )
       return;
     setError('');
@@ -319,9 +329,10 @@ export function UsersPage(): ReactElement {
     const name = `${user.firstName} ${user.lastName}`.trim();
     if (
       user.isActive &&
-      !window.confirm(
+      !(await askConfirm(
         `Deactivate ${name}? They are signed out straight away and cannot use their password or invite link until you activate them again.`,
-      )
+        { title: 'Deactivate account?', confirmLabel: 'Deactivate', danger: true },
+      ))
     )
       return;
     setError('');

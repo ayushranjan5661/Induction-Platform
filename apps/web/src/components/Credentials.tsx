@@ -1,3 +1,4 @@
+import { askText } from './dialogs';
 import type { CredentialsDto } from '@induction/shared';
 import { useState, type ReactElement } from 'react';
 import { Button, Modal, formatDate } from './ui';
@@ -21,7 +22,11 @@ function CopyRow({
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
     } catch {
-      window.prompt('Copy this value', value);
+      void askText('Copying was blocked by the browser. Select the value and press Ctrl+C.', {
+        title: `Copy ${label}`,
+        defaultValue: value,
+        readOnly: true,
+      });
     }
   };
   return (

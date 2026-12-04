@@ -24,7 +24,26 @@ export default tseslint.config(
     files: ['apps/web/**/*.{ts,tsx}'],
     languageOptions: { globals: globals.browser },
     plugins: { 'react-hooks': reactHooks },
-    rules: reactHooks.configs.recommended.rules,
+    rules: {
+      ...reactHooks.configs.recommended.rules,
+      // The browser draws these at the top of the window in its own style; use the centred
+      // in-app dialogs instead (askConfirm / askText in components/dialogs.tsx).
+      'no-restricted-properties': [
+        'error',
+        ...['confirm', 'prompt', 'alert'].map((property) => ({
+          object: 'window',
+          property,
+          message: 'Use askConfirm / askText from components/dialogs.tsx.',
+        })),
+      ],
+      'no-restricted-globals': [
+        'error',
+        ...['confirm', 'prompt', 'alert'].map((name) => ({
+          name,
+          message: 'Use askConfirm / askText from components/dialogs.tsx.',
+        })),
+      ],
+    },
   },
   prettier,
 );

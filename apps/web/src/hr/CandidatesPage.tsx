@@ -1,4 +1,5 @@
 /** HR: invite a candidate with an employee id and email, then share the link or the login. */
+import { askConfirm } from '../components/dialogs';
 import type { CandidateAccess, CandidateDto, CredentialsDto } from '@induction/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type FormEvent, type ReactElement } from 'react';
@@ -76,7 +77,11 @@ export function CandidatesPage(): ReactElement {
     if (toggling) return;
     if (
       candidate.isActive &&
-      !window.confirm(`Block ${candidate.name}? Their link and password will stop working.`)
+      !(await askConfirm(`Block ${candidate.name}? Their link and password will stop working.`, {
+        title: 'Block candidate?',
+        confirmLabel: 'Block',
+        danger: true,
+      }))
     )
       return;
     setError('');
@@ -93,9 +98,10 @@ export function CandidatesPage(): ReactElement {
 
   const remove = async (candidate: CandidateDto) => {
     if (
-      !window.confirm(
+      !(await askConfirm(
         `Permanently delete ${candidate.name}? Their account, induction progress, quiz answers and feedback are removed. This cannot be undone.`,
-      )
+        { title: 'Delete candidate?', confirmLabel: 'Delete', danger: true },
+      ))
     )
       return;
     setError('');
@@ -132,9 +138,10 @@ export function CandidatesPage(): ReactElement {
   const resetFromView = async () => {
     if (!viewing) return;
     if (
-      !window.confirm(
+      !(await askConfirm(
         'Issue a new default password and a new invitation link? The current password and link stop working.',
-      )
+        { title: 'Reset sign-in details?', confirmLabel: 'Reset', danger: true },
+      ))
     )
       return;
     setResetting(true);

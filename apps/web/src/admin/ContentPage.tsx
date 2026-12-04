@@ -1,4 +1,5 @@
 /** Content editor: modules, their steps (scripts with emotion and gesture) and their questions. */
+import { askConfirm } from '../components/dialogs';
 import {
   EMOTIONS,
   STEP_TYPES,
@@ -45,6 +46,10 @@ const STEP_LABEL: Record<StepType, string> = {
   ACKNOWLEDGMENT: 'Acknowledgment',
 };
 
+/** Same rule as the API (`needsLegal`): policy modules and any module with an acknowledgment step. */
+const legalReview = (mod: AdminModuleDto): boolean =>
+  mod.requiresAcknowledgment || mod.steps.some((s) => s.type === 'ACKNOWLEDGMENT');
+
 export function ContentPage(): ReactElement {
   const me = useMe();
   const modules = useAdminModules();
@@ -56,7 +61,7 @@ export function ContentPage(): ReactElement {
   const [resetError, setResetError] = useState('');
 
   const resetToDefault = async () => {
-    const ok = window.confirm(
+    const ok = await askConfirm(
       'Reset all induction content to the default?\n\n' +
         'Every module, step and question goes back to the original version and is published. ' +
         'Modules you added are deleted, along with candidates’ progress in them. ' +
@@ -71,6 +76,8 @@ export function ContentPage(): ReactElement {
       await refresh();
     } catch (err) {
       setResetError(errorMessage(err));
+      // The content may already be restored when a later step fails, so show what is there now.
+      await refresh().catch(() => undefined);
     } finally {
       setResetting(false);
     }
@@ -119,7 +126,7 @@ export function ContentPage(): ReactElement {
                 </span>
                 <span className="mt-1 block text-xs text-slate-500">
                   {mod.steps.length} steps · {mod.questions.length} questions · v{mod.version}
-                  {mod.requiresAcknowledgment && ' · Legal review'}
+                  {legalReview(mod) && ' · Legal review'}
                 </span>
               </button>
             </li>
@@ -268,7 +275,11 @@ function ModuleEditor({
   const [acting, setActing] = useState(false);
   const act = async (work: () => Promise<unknown>, confirmText?: string) => {
     if (acting) return;
-    if (confirmText && !window.confirm(confirmText)) return;
+    if (
+      confirmText &&
+      !(await askConfirm(confirmText, { confirmLabel: 'Yes, continue', danger: true }))
+    )
+      return;
     setError('');
     setActing(true);
     try {
@@ -291,7 +302,7 @@ function ModuleEditor({
             <p className="mt-2 text-xs text-slate-500">
               Presenter: {presenter ? `${presenter.name}, ${presenter.title}` : 'Unknown'} · Version{' '}
               {mod.version}
-              {mod.requiresAcknowledgment && ' · Needs Legal approval'}
+              {legalReview(mod) && ' · Needs Legal approval'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -300,7 +311,7 @@ function ModuleEditor({
               type="module"
               id={mod.id}
               status={mod.status}
-              needsLegal={mod.requiresAcknowledgment}
+              needsLegal={legalReview(mod)}
               role={role}
             />
             {canEdit && (
@@ -434,7 +445,7 @@ function ModuleEditor({
                     type="question"
                     id={q.id}
                     status={q.status}
-                    needsLegal={mod.requiresAcknowledgment}
+                    needsLegal={legalReview(mod)}
                     role={role}
                   />
                   {canEdit && (

@@ -1,4 +1,5 @@
 /** Presenters: look, voice, personality, and a live preview of every emotion and gesture. */
+import { askConfirm } from '../components/dialogs';
 import {
   CHARACTERS,
   EMOTIONS,
@@ -117,7 +118,14 @@ export function AvatarsPage(): ReactElement {
   if (avatars.isError || !avatars.data) return <ErrorNote>{errorMessage(avatars.error)}</ErrorNote>;
 
   const remove = async (avatar: AvatarDto) => {
-    if (!window.confirm(`Delete the presenter ${avatar.name}?`)) return;
+    if (
+      !(await askConfirm(`Delete the presenter ${avatar.name}?`, {
+        title: 'Delete presenter?',
+        confirmLabel: 'Delete',
+        danger: true,
+      }))
+    )
+      return;
     setError('');
     try {
       await api.del(`/admin/avatars/${avatar.id}`);

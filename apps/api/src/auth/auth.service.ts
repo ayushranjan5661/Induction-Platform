@@ -11,8 +11,14 @@ export interface Session {
   userId: string;
   /** The session began with a default password that still has to be replaced. */
   mustChangePassword: boolean;
-  /** When the token was issued (seconds since the epoch). */
+  /** When the token was issued (milliseconds since the epoch). */
   issuedAt: number;
+}
+
+/** Issue time in ms: the `ims` claim, or the whole-second `iat` of tokens signed before it existed. */
+function issuedAtMs(payload: jwt.JwtPayload): number {
+  if (typeof payload.ims === 'number') return payload.ims;
+  return typeof payload.iat === 'number' ? payload.iat * 1000 : 0;
 }
 
 // Compared against when the email is unknown, so both cases take about as long.
@@ -20,10 +26,11 @@ const DUMMY_HASH = hashPassword('not-a-real-password');
 
 /**
  * A session token issued before the account's `sessionsValidFrom` (set on password change or
- * reset) is no longer accepted. Token times are whole seconds, so compare in seconds.
+ * reset) is no longer accepted. Compared in milliseconds, so a token signed earlier in the same
+ * second as the change is refused too.
  */
-export function sessionRevoked(issuedAt: number, sessionsValidFrom: Date | null): boolean {
-  return sessionsValidFrom !== null && issuedAt < Math.floor(sessionsValidFrom.getTime() / 1000);
+export function sessionRevoked(issuedAtMs: number, sessionsValidFrom: Date | null): boolean {
+  return sessionsValidFrom !== null && issuedAtMs < sessionsValidFrom.getTime();
 }
 
 /**
@@ -101,7 +108,8 @@ export class AuthService {
   }
 
   signSession(userId: string, mustChangePassword = false): string {
-    return jwt.sign({ sub: userId, ...(mustChangePassword ? { mcp: true } : {}) }, this.secret, {
+    const claims = { sub: userId, ims: Date.now(), ...(mustChangePassword ? { mcp: true } : {}) };
+    return jwt.sign(claims, this.secret, {
       algorithm: 'HS256',
       expiresIn: `${SESSION_HOURS}h`,
     });
@@ -125,7 +133,7 @@ export class AuthService {
       return {
         userId: payload.sub,
         mustChangePassword: payload.mcp === true,
-        issuedAt: typeof payload.iat === 'number' ? payload.iat : 0,
+        issuedAt: issuedAtMs(payload),
       };
     } catch {
       return null;

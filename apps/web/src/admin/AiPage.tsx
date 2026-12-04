@@ -1,4 +1,5 @@
 /** AI authoring assistant: drafts scripts and questions from pasted source text. Nothing is published without review. */
+import { askConfirm } from '../components/dialogs';
 import type {
   AiDraftDto,
   AiDraftResponseDto,
@@ -128,7 +129,14 @@ function AiEditor({ saved }: { saved: AiDraftDto | null }): ReactElement {
   };
 
   const discardDraft = async () => {
-    if (!window.confirm('Discard the saved draft and clear this page?')) return;
+    if (
+      !(await askConfirm('Discard the saved draft and clear this page?', {
+        title: 'Discard draft?',
+        confirmLabel: 'Discard',
+        danger: true,
+      }))
+    )
+      return;
     setDraftBusy(true);
     setError('');
     try {

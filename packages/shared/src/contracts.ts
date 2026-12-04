@@ -1259,7 +1259,7 @@ export interface GovernanceDto {
   registry: ModuleVersionDto[];
 }
 
-/* SP5: handover, certificate, continuous improvement */
+/* SP5: handover and continuous improvement (no certificates, removed at the owner's request) */
 
 export interface HandoverDto {
   userId: string;
@@ -1268,19 +1268,9 @@ export interface HandoverDto {
   integrity: EvidenceIntegrity;
   status: HandoverStatus;
   reasons: string[];
-  certificateSerial: string | null;
   evidenceCount: number;
-  issuedAt: string | null;
   lockedAt: string | null;
   updatedAt: string;
-}
-
-export interface CertificateDto {
-  serial: string;
-  name: string;
-  issuedAt: string;
-  modules: { title: string; version: number; manifestHash: string }[];
-  evidenceDigest: string;
 }
 
 export interface InsightsDto {

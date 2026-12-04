@@ -279,6 +279,37 @@ export function validateModule(
     );
   }
 
+  // Checkpoints are keyed by topic (a learner's question per pool, acknowledgments per topic), so two
+  // checkpoints of the same kind sharing a topic would reuse the first one's answer or record.
+  const seen = new Set<string>();
+  for (const step of steps) {
+    const key =
+      step.type === 'QUESTION' && step.questionPoolTopic
+        ? `Q:${step.questionPoolTopic}`
+        : step.type === 'ACKNOWLEDGMENT'
+          ? `A:${step.topic}`
+          : null;
+    if (!key) continue;
+    if (seen.has(key)) {
+      out.push(
+        finding(
+          {
+            code: 'CHECKPOINT_DUPLICATE_TOPIC',
+            check: 'CHECKPOINT',
+            severity: 'ERROR',
+            message:
+              step.type === 'QUESTION'
+                ? `Another question step in this module already uses the pool "${step.questionPoolTopic}".`
+                : `Another acknowledgment step in this module already uses the topic "${step.topic}".`,
+            fix: 'Give each question or acknowledgment step its own topic.',
+          },
+          step.id,
+        ),
+      );
+    }
+    seen.add(key);
+  }
+
   // Engagement threshold: too many passive steps in a row.
   let run = 0;
   for (const step of steps) {

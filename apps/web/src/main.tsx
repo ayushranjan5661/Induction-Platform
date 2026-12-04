@@ -3,6 +3,7 @@ import { lazy, StrictMode, Suspense, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AdminLayout } from './admin/AdminLayout';
+import { DialogHost } from './components/dialogs';
 import { Loading } from './components/ui';
 import './index.css';
 import { HomeRedirect, RequireRole } from './lib/auth';
@@ -151,6 +152,7 @@ createRoot(root).render(
         <Suspense fallback={<Loading />}>
           {IS_CANDIDATE_APP ? candidateRoutes : staffRoutes}
         </Suspense>
+        <DialogHost />
       </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,

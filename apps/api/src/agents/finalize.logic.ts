@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 
 /**
  * SP5 finalize rules, as pure functions: completion from the terminal checkpoint, evidence
- * integrity, handover status, the evidence digest and the certificate serial.
+ * integrity, handover status and the evidence digest.
  */
 
 export interface EvidenceRow {
@@ -93,7 +93,7 @@ export function evaluateIntegrity(input: IntegrityInput): {
   return { integrity, reasons, versions };
 }
 
-/** Escalate only invalid evidence; incomplete evidence simply gets no certificate. */
+/** Escalate only invalid evidence; incomplete evidence is recorded but not escalated. */
 export const handoverStatus = (integrity: EvidenceIntegrity): HandoverStatus =>
   integrity === 'VALID' ? 'READY' : integrity === 'INVALID' ? 'EXCEPTION' : 'INCOMPLETE';
 
@@ -102,12 +102,6 @@ export function evidenceDigest(
 ): string {
   const lines = evidence.map((e) => `${e.id}:${e.manifestHash}`).sort();
   return createHash('sha256').update(lines.join('\n')).digest('hex');
-}
-
-/** Deterministic, so re-running SP5 never issues a second certificate. */
-export function certificateSerial(issuedOn: Date, digest: string): string {
-  const day = issuedOn.toISOString().slice(0, 10).replace(/-/g, '');
-  return `LS-IND-${day}-${digest.slice(0, 10).toUpperCase()}`;
 }
 
 export function average(values: readonly number[]): number {

@@ -1,4 +1,5 @@
 /** Agents page panels for SP2 (experience), SP3 (governance), SP5 (handover) and insights. */
+import { askText } from '../components/dialogs';
 import {
   AGENT_INFO,
   type AgentId,
@@ -131,7 +132,14 @@ export function ExperiencePanel(): ReactElement {
   const decide = async (id: string, action: 'approve' | 'reject') => {
     setDecisionError('');
     const comment =
-      action === 'reject' ? (window.prompt('Why is this draft rejected? (optional)') ?? '') : '';
+      action === 'reject'
+        ? await askText('Why is this draft rejected? (optional)', {
+            title: 'Reject draft',
+            confirmLabel: 'Reject',
+            multiline: true,
+          })
+        : '';
+    if (comment === null) return;
     try {
       await api.post(`/agents/experience/drafts/${id}/${action}`, { comment });
       await queryClient.invalidateQueries({ queryKey: ['agents'] });
@@ -557,9 +565,9 @@ export function HandoverPanel(): ReactElement {
     <div className="space-y-4">
       <p className="text-sm text-slate-600">
         When a candidate finishes, the finalize agent checks completion from the last checkpoint,
-        locks their eligibility and classifies the session evidence. A certificate with evidence
-        pointers is issued only for valid evidence. Only invalid evidence is escalated as an
-        exception (people are notified here); incomplete evidence simply gets no certificate.
+        locks their eligibility and classifies the session evidence. Only invalid evidence is
+        escalated as an exception (people are notified here); incomplete evidence is recorded
+        but not escalated.
       </p>
       {exceptions.length > 0 && (
         <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
@@ -568,10 +576,10 @@ export function HandoverPanel(): ReactElement {
         </div>
       )}
       <ErrorNote>{error}</ErrorNote>
-      <Table head={['Candidate', 'Handover', 'Evidence', 'Reasons', 'Certificate', 'Locked', '']}>
+      <Table head={['Candidate', 'Handover', 'Evidence', 'Reasons', 'Locked', '']}>
         {rows.data.length === 0 && (
           <tr>
-            <td colSpan={7} className="py-6 text-center text-slate-500">
+            <td colSpan={6} className="py-6 text-center text-slate-500">
               No finished inductions yet.
             </td>
           </tr>
@@ -590,7 +598,6 @@ export function HandoverPanel(): ReactElement {
             <td className="max-w-xs text-xs text-slate-600">
               {r.reasons.map((x) => REASON_LABEL[x] ?? x).join('; ') || '–'}
             </td>
-            <td className="font-mono text-xs">{r.certificateSerial ?? '–'}</td>
             <td className="text-xs">{when(r.lockedAt)}</td>
             <td className="text-right">
               <Button small onClick={() => void rerun(r.userId)}>

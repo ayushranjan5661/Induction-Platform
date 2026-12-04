@@ -71,19 +71,19 @@ const MATRIX = {
     '/admin/modules': 200,
     '/dashboard/summary': 200,
     '/hr/candidates': 200,
-    '/induction': 403,
+    '/induction': 200, // staff take their own induction (spec v1.18)
   },
   HR_ADMIN: {
     '/hr/candidates': 200,
     '/dashboard/summary': 200,
     '/admin/modules': 403,
-    '/induction': 403,
+    '/induction': 200, // staff take their own induction (spec v1.18)
   },
   LEGAL_REVIEWER: {
     '/admin/modules': 200,
     '/hr/candidates': 403,
     '/dashboard/summary': 403,
-    '/induction': 403,
+    '/induction': 200, // staff take their own induction (spec v1.18)
   },
   LEARNER: {
     '/induction': 200,
