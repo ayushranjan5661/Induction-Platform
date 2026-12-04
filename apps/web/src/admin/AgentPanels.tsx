@@ -566,8 +566,8 @@ export function HandoverPanel(): ReactElement {
       <p className="text-sm text-slate-600">
         When a candidate finishes, the finalize agent checks completion from the last checkpoint,
         locks their eligibility and classifies the session evidence. Only invalid evidence is
-        escalated as an exception (people are notified here); incomplete evidence is recorded
-        but not escalated.
+        escalated as an exception (people are notified here); incomplete evidence is recorded but
+        not escalated.
       </p>
       {exceptions.length > 0 && (
         <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">

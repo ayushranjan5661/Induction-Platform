@@ -120,7 +120,9 @@ export const FIGURE_BODY: Record<Figure, FigureBody> = {
       [0.067, 0.356],
       [0.046, 0.358],
     ],
-    chest: { depth: 0.064, y: 0.19, a: 0.44, spread: 0.32, inner: 0.5, up: 0.085, down: 0.055 },
+    // the bust projects forward and returns cleanly underneath; it does not wrap round toward
+    // the arm (a wide side spread reads as a barrel chest in profile)
+    chest: { depth: 0.066, y: 0.19, a: 0.4, spread: 0.24, inner: 0.5, up: 0.085, down: 0.046 },
     seat: [0.172, 0.11],
     shoulderX: 0.17,
     deltoid: 0.049,

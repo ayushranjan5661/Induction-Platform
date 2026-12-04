@@ -100,8 +100,8 @@ export function WelcomePage(): ReactElement {
                     : caughtUp
                       ? 'All caught up: replay your modules'
                       : position.status === 'IN_PROGRESS'
-                      ? 'Resume where you left off'
-                      : 'Meet our presenters, module by module'}
+                        ? 'Resume where you left off'
+                        : 'Meet our presenters, module by module'}
               </span>
             </button>
             <button

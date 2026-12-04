@@ -64,6 +64,13 @@ describe('figure', () => {
     }
     expect(W.chest.depth).toBeGreaterThan(M.chest.depth * 3);
   });
+
+  it('the bust does not wrap round toward the arm (no barrel chest in profile)', () => {
+    const peak = chestAt(W.chest, W.chest.a, W.chest.y);
+    expect(chestAt(W.chest, 1.0, W.chest.y)).toBeLessThan(peak * 0.1);
+    // and it returns under the bust before the waist
+    expect(chestAt(W.chest, W.chest.a, W.chest.y - 0.09)).toBeLessThan(peak * 0.25);
+  });
 });
 
 describe('figure motion', () => {

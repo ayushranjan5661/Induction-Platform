@@ -151,6 +151,12 @@ Version 1.1 · 25 November 2026
 > - **SP5 is otherwise unchanged:** terminal checkpoint, eligibility lock, evidence integrity, evidence digest and pointers, handover status (`READY` now means valid evidence) and exception escalation. Where the A5 note above or Section 13 mention a certificate, this note replaces them; certificates are back to "not planned".
 > - **Dialogs:** confirmations and prompts use the centred in-app dialog (`components/dialogs.tsx`) instead of the browser's pop-ups, and `Modal` is centred.
 
+> **Changes from v1.20 (requested 4 Dec 2026, "match the polish, clothes, hair and collars of the reference 3D cartoon pictures"):**
+>
+> - **Polished film finish for the 3D cartoon presenters.** Parts are physically shaded (`MeshPhysicalMaterial`) under a studio setup (room environment for reflections, warm key with the floor shadow, cool fill, two rims, neutral tone mapping) instead of the toon ramp; the ink outlines are off (`OUTLINE_K = 0`; the thin lines of v1.12 come back above 0).
+> - **Surface finishes** (`toon3d/finish.logic.ts`, tested): each part gets one from the look colour it uses or a shade of it: suiting `weave` (blazers, trousers, skirts: fine twill relief and a heathered tone, drawn in the shader, fading below pixel size), ribbed `knit` (sweaters, vests, cardigans, turtlenecks), soft `cloth` with a sheen (shirts, tees, hoodies), `silk` ties and lips, glossy `hair` (with a top coat), polished `leather` shoes and belts, `metal` buckles and earrings, `gloss` buttons and glasses. White trainers that share the shirt white stay matte.
+> - **Details:** eyes about 12% larger (`EYE_FILM`) with wet, glossy sclera and iris; shirt collar points stand proud of the chest and cast a shadow; ties have a rounded blade and a fuller knot; belt buckles are bevelled brass frames with the belt and prong showing; the seat is a shade darker so the crotch reads as a fold.
+
 ---
 
 ## 0. Instructions for Claude

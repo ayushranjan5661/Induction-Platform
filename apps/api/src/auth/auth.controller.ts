@@ -225,6 +225,12 @@ export class AuthController {
         'This invitation link is not valid any more. Please ask HR for a new one.',
       );
     }
+    // Invitation links are for candidates, so only the candidate app accepts them.
+    if (portalOf(req) !== 'candidate') {
+      throw new UnauthorizedException(
+        'This page is for staff. Candidates sign in on the candidate page.',
+      );
+    }
     await this.audit(user.id, 'auth.sign-in', { method: 'invite' });
     return this.startSession(req, res, user, false);
   }

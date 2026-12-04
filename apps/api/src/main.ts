@@ -18,7 +18,13 @@ async function bootstrap(): Promise<void> {
   const trust = config.get('TRUST_PROXY', { infer: true });
   app.set(
     'trust proxy',
-    /^\d+$/.test(trust) ? Number(trust) : trust === 'true' ? true : trust === 'false' ? false : trust,
+    /^\d+$/.test(trust)
+      ? Number(trust)
+      : trust === 'true'
+        ? true
+        : trust === 'false'
+          ? false
+          : trust,
   );
 
   app.setGlobalPrefix('api/v1');

@@ -1,6 +1,6 @@
 ---
 name: avatar-3d-dev
-description: Build, animate and test stylized 3D avatars in the browser with three.js. Turns a 2D drawing (SVG/PNG) or a written description into a 3D toon character with ink outlines, a joint hierarchy and procedural human locomotion (walk forward, backward, side-step, turn, stop) with planted feet, leg IK, heel-to-toe foot roll, hip sway and opposite arm swing, plus keyboard/touch controls and a follow camera. Use this skill whenever the user mentions a 3D avatar, character, mascot or player model, wants a 2D character made 3D, asks for walk cycles, gait, locomotion, foot sliding fixes, arm and leg coordination, IK, toon or cel shading or outlines in three.js, or wants to check how a character animation looks, even if they do not say three.js.
+description: Build, animate and test stylized 3D avatars in the browser with three.js. Turns a 2D drawing (SVG/PNG) or a written description into a 3D toon character with ink outlines, a joint hierarchy and procedural human locomotion (walk forward, backward, side-step, turn, stop) with planted feet, leg IK, heel-to-toe foot roll, hip sway and opposite arm swing, plus keyboard/touch controls and a follow camera. Use this skill whenever the user mentions a 3D avatar, character, mascot or player model, wants a 2D character made 3D, asks for walk cycles, gait, locomotion, foot sliding fixes, arm and leg coordination, IK, toon or cel shading or outlines in three.js, or wants to check how a character animation looks, even if they do not say three.js. For the induction app's own presenters (toon3d engine, characters, looks, emotions, gestures) use presenter-avatars instead.
 ---
 
 # 3D avatar development
@@ -54,7 +54,8 @@ Never hand over motion work on the strength of the code alone. Run `gait_snapsho
 - **No network in headless Chromium:** if `gait_snapshots.py` reports `THREE is not defined`, download three r128 once (`curl -o three.min.js https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js`) and pass `--three three.min.js`.
 - **Screenshot writes blocked:** endpoint security here can refuse PNG writes from Python scripts (`PermissionError` on `<case>_0.png`). Do not work around the policy; report it, and fall back to the printed stance table and settle result, or ask the user to run the script themselves.
 - **What this skill is for:** standalone toon three.js pages and prototypes. The app's own 3D presenter is a different engine: `apps/web/src/character3d` (GLB models, Mixamo clips, `locomotion.logic.ts`/`posture.logic.ts`, dev lab `/dev/avatar3d`). The locomotion rules here can guide changes there, but follow that engine's conventions and tests (`testing` skill).
-- **Characters must be fictional people.** No likenesses of real people; the founders appear only as 2D cartoons in Module 2.
+- **Characters must be fictional people.** No likenesses of real people; the founders (Module 2) and unit leaders (Module 6) appear only as generic cartoons, never realistic 3D.
+- **The app's 3D cartoon presenters** (`apps/web/src/toon3d`) have their own skill, `presenter-avatars` (recipes, registry check, contact sheets from the real engine).
 
 ## Working within LevelShift policy
 

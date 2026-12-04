@@ -7,6 +7,7 @@
  */
 import type { Emotion } from '@induction/shared';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   estimateWordMs,
   isStressed,
@@ -109,6 +110,8 @@ export class ToonPresenter {
   private readonly rig: ToonRig;
   private readonly sun: THREE.DirectionalLight;
   private readonly floor: THREE.Mesh;
+  /** The studio reflected in hair, eyes, leather and metal (spec v1.21). */
+  private readonly env: THREE.Texture;
   private readonly reduced: boolean;
   private readonly random: () => number;
   private raf = 0;
@@ -179,14 +182,31 @@ export class ToonPresenter {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setClearColor(0x000000, 0);
+    // film-style tone curve: bright highlights roll off softly instead of clipping
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
     const el = this.renderer.domElement;
     el.style.width = '100%';
     el.style.height = '100%';
     el.style.display = 'block';
     host.appendChild(el);
 
-    this.scene.add(new THREE.HemisphereLight(0xe9eef8, 0x8c7c72, 1.9));
-    this.sun = new THREE.DirectionalLight(0xfff4e8, 2.1);
+    // Studio lighting: a soft environment for reflections and ambient light, a warm key from the
+    // front left (casting the floor shadow), a cool fill from the right and a rim from behind.
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const room = new RoomEnvironment();
+    this.env = pmrem.fromScene(room, 0.04).texture;
+    room.traverse((o) => {
+      if (o instanceof THREE.Mesh) {
+        o.geometry.dispose();
+        (o.material as THREE.Material).dispose();
+      }
+    });
+    pmrem.dispose();
+    this.scene.environment = this.env;
+    this.scene.environmentIntensity = 0.5;
+    this.scene.add(new THREE.HemisphereLight(0xeef2fa, 0x6c5e56, 0.4));
+    this.sun = new THREE.DirectionalLight(0xfff1e2, 2.9);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(1024, 1024);
     Object.assign(this.sun.shadow.camera, {
@@ -198,11 +218,18 @@ export class ToonPresenter {
       far: 12,
     });
     this.sun.shadow.bias = -0.0006;
+    this.sun.shadow.normalBias = 0.01;
+    this.sun.shadow.radius = 3;
     this.scene.add(this.sun, this.sun.target);
+    const fill = new THREE.DirectionalLight(0xdfe8ff, 0.55);
+    fill.position.set(2.6, 1.8, 2.4);
+    this.scene.add(fill);
     // a cool light from behind picks out the edges of hair and shoulders
-    const rim = new THREE.DirectionalLight(0xe6eeff, 1.5);
+    const rim = new THREE.DirectionalLight(0xe6eeff, 1.8);
     rim.position.set(2.2, 3, -3);
-    this.scene.add(rim);
+    const rim2 = new THREE.DirectionalLight(0xfff0e0, 1.0);
+    rim2.position.set(-2.4, 2.4, -2.6);
+    this.scene.add(rim, rim2);
     this.floor = new THREE.Mesh(
       new THREE.PlaneGeometry(30, 30),
       new THREE.ShadowMaterial({ color: 0x0b1020, opacity: 0.28 }),
@@ -408,6 +435,7 @@ export class ToonPresenter {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
     this.rig.dispose();
+    this.env.dispose();
     this.floor.geometry.dispose();
     (this.floor.material as THREE.Material).dispose();
     this.renderer.dispose();
@@ -694,6 +722,9 @@ export class ToonPresenter {
       -0.6 * roll + this.sideLean.x,
       'YXZ',
     );
+    // turn about the hips rather than the waist, so the top's hem stays over the skirt/trousers
+    const pv = this.tA.set(0, rig.spinePivot, 0).applyEuler(rig.spine.rotation);
+    rig.spine.position.copy(rig.spineRest).add(this.tE.set(-pv.x, rig.spinePivot - pv.y, -pv.z));
     rig.torso.scale.set(1 + 0.006 * breath, 1 + 0.008 * breath, 1 + 0.012 * breath);
     const latL = this.tA.copy(this.feet[0]!.G).sub(this.pos).dot(L) - ms.stand;
     const latR = this.tA.copy(this.feet[1]!.G).sub(this.pos).dot(L) + ms.stand;
@@ -798,7 +829,7 @@ export class ToonPresenter {
     });
 
     /* ---- light follows ---- */
-    this.sun.position.set(this.pos.x - 1.6, 3.6, this.pos.z + 2.6);
+    this.sun.position.set(this.pos.x - 2.2, 3.4, this.pos.z + 2.2);
     this.sun.target.position.set(this.pos.x, 0.6, this.pos.z);
   }
 

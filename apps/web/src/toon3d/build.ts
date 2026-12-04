@@ -5,6 +5,7 @@
  * colours) comes from a `ToonLook`. Group names and dimensions match `gait.logic.ts`.
  */
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {
   CLOSED_MOUTH,
   jawDrop,
@@ -15,6 +16,7 @@ import {
   type MouthState,
 } from './face.logic';
 import { chestAt, FIGURE_BODY, profileAt } from './figure.logic';
+import { BRASS, finishFor, type Finish } from './finish.logic';
 import { GAIT, lerp, sstep } from './gait.logic';
 import { SHORT_SLEEVES, type ToonLook } from './looks';
 
@@ -67,30 +69,97 @@ export interface ToonRig {
   /** Parts that swing with movement (ponytail, braids, earrings, drawstrings). */
   danglers: THREE.Group[];
   shoulderY: number;
+  /** The spine's rest position on the pelvis. */
+  spineRest: THREE.Vector3;
+  /**
+   * Height on the spine the upper body leans and turns about: down at the hips, so the top's
+   * hem stays over the skirt or trousers instead of swinging into them.
+   */
+  spinePivot: number;
   dispose(): void;
 }
 
 /* ---------------- materials ---------------- */
 
 /**
- * Semi-realistic game-art look (spec v1.12): soft shading from a smooth light ramp instead of
- * flat cel bands, and thin outlines that only firm up the silhouette.
+ * Polished animated-film finish (spec v1.21): physically shaded materials lit by a studio
+ * environment, with no ink outlines (set above 0 to bring back the thin silhouette lines of
+ * spec v1.12). Each surface has a finish: matte woven cloth with a soft sheen, ribbed knit,
+ * silk ties, glossy hair, polished leather, metal fittings, and skin with a warm glow.
  */
-const OUTLINE_K = 0.42;
+const OUTLINE_K = 0;
+/** Eyes a little larger than life, as animated-film faces have them (spec v1.21). */
+const EYE_FILM = 1.12;
+
+/**
+ * Fabric relief drawn in the shader from the surface position (the generated geometry has no
+ * UVs): `weave` is a fine twill with a heathered mottle (suiting, trousers, blazers), `knit` a
+ * vertical rib. The relief fades out where a thread would be smaller than a pixel, so it never
+ * shimmers; the mottle stays as a soft tone change.
+ */
+const FABRIC_GLSL = {
+  weave: { period: 0.0055, amp: 0.00035, mottle: 0.03, rib: 0 },
+  knit: { period: 0.007, amp: 0.0007, mottle: 0.04, rib: 1 },
+} as const;
+
+function fabricPatch(m: THREE.MeshPhysicalMaterial, kind: keyof typeof FABRIC_GLSL): void {
+  const k = FABRIC_GLSL[kind];
+  const f = ((Math.PI * 2) / k.period).toFixed(2);
+  m.customProgramCacheKey = () => `fabric-${kind}`;
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vFabP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFabP = position;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vFabP;
+float fabHash(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float fabNoise(vec3 p){
+  vec3 i = floor(p); vec3 u = fract(p); u = u * u * (3.0 - 2.0 * u);
+  return mix(mix(mix(fabHash(i), fabHash(i + vec3(1,0,0)), u.x),
+                 mix(fabHash(i + vec3(0,1,0)), fabHash(i + vec3(1,1,0)), u.x), u.y),
+             mix(mix(fabHash(i + vec3(0,0,1)), fabHash(i + vec3(1,0,1)), u.x),
+                 mix(fabHash(i + vec3(0,1,1)), fabHash(i + vec3(1,1,1)), u.x), u.y), u.z);
+}
+float fabHeight(vec3 p){
+  ${
+    k.rib
+      ? `return 0.5 + 0.5 * cos((p.x + 0.35 * p.z) * ${f});`
+      : `float a = sin((p.x + p.y + 0.6 * p.z) * ${f});
+  float b = sin((p.x - p.y - 0.6 * p.z) * ${f} * 0.5);
+  return 0.5 + 0.35 * a + 0.15 * b;`
+  }
+}`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+diffuseColor.rgb *= 1.0 - ${k.mottle.toFixed(3)} + ${(2 * k.mottle).toFixed(3)} * fabNoise(vFabP * 90.0) * 0.6
+  + ${(k.mottle * 0.8).toFixed(3)} * fabNoise(vFabP * 380.0);`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+{
+  float px = length(fwidth(vFabP)) * ${f};
+  float fade = 1.0 - smoothstep(0.5, 1.6, px);
+  float h = fabHeight(vFabP) * ${k.amp.toFixed(5)} * fade;
+  vec3 sx = dFdx(-vViewPosition);
+  vec3 sy = dFdy(-vViewPosition);
+  vec3 r1 = cross(sy, normal);
+  vec3 r2 = cross(normal, sx);
+  float det = dot(sx, r1);
+  vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
+  normal = normalize(abs(det) * normal - grad);
+}`,
+      );
+  };
+}
 
 function makeKit() {
   const disposables: { dispose(): void }[] = [];
-  const grad = new THREE.DataTexture(
-    new Uint8Array([92, 132, 172, 206, 232, 250]),
-    6,
-    1,
-    THREE.RedFormat,
-  );
-  grad.minFilter = THREE.LinearFilter;
-  grad.magFilter = THREE.LinearFilter;
-  grad.generateMipmaps = false;
-  grad.needsUpdate = true;
-  disposables.push(grad);
   const cache = new Map<string, THREE.Material>();
   const keep = <M extends THREE.Material>(key: string, make: () => M): M => {
     let m = cache.get(key) as M | undefined;
@@ -101,30 +170,87 @@ function makeKit() {
     }
     return m;
   };
-  const toon = (hex: string | number, double = false) =>
-    keep(`t${hex}${double ? 'd' : ''}`, () => {
-      const m = new THREE.MeshToonMaterial({
+  /** A surface of the given colour and finish (see `Finish`). */
+  const toon = (hex: string | number, double = false, finish: Finish = 'cloth') =>
+    keep(`t${hex}${double ? 'd' : ''}${finish}`, () => {
+      const c = new THREE.Color(hex);
+      const lift = c.clone().lerp(new THREE.Color(0xffffff), 0.35);
+      const m = new THREE.MeshPhysicalMaterial({
         color: hex,
-        gradientMap: grad,
         side: double ? THREE.DoubleSide : THREE.FrontSide,
+        roughness: 0.82,
+        metalness: 0,
+        specularIntensity: 0.35,
       });
+      switch (finish) {
+        case 'cloth':
+        case 'weave':
+        case 'knit':
+          // matte cloth: a soft velvety sheen where the fabric turns away from the eye
+          m.roughness = finish === 'knit' ? 0.92 : finish === 'weave' ? 0.86 : 0.8;
+          m.sheen = finish === 'cloth' ? 0.55 : 0.3;
+          m.sheenRoughness = 0.6;
+          m.sheenColor = lift;
+          // cloth barely mirrors anything: keeps the studio floor from glinting under the seat
+          m.specularIntensity = 0.12;
+          if (finish !== 'cloth') fabricPatch(m, finish);
+          break;
+        case 'silk':
+          m.roughness = 0.42;
+          m.specularIntensity = 0.6;
+          m.sheen = 1;
+          m.sheenRoughness = 0.3;
+          m.sheenColor = lift;
+          break;
+        case 'hair':
+          // sculpted film hair: a broad soft highlight over the locks and a glossy top coat
+          m.roughness = 0.5;
+          m.specularIntensity = 0.6;
+          m.sheen = 0.5;
+          m.sheenRoughness = 0.4;
+          m.sheenColor = new THREE.Color(srgbShade(cssHex(c.getHex()), 1.5, 0.12));
+          m.clearcoat = 0.2;
+          m.clearcoatRoughness = 0.38;
+          break;
+        case 'leather':
+          m.roughness = 0.38;
+          m.specularIntensity = 0.6;
+          m.clearcoat = 1;
+          m.clearcoatRoughness = 0.14;
+          break;
+        case 'metal':
+          m.metalness = 1;
+          m.roughness = 0.26;
+          break;
+        case 'gloss':
+          m.roughness = 0.3;
+          m.specularIntensity = 0.7;
+          m.clearcoat = 0.6;
+          m.clearcoatRoughness = 0.2;
+          break;
+      }
       return m;
     });
   /**
-   * Skin: the same soft shading, with a little warm light kept in the shadows (light scatters
-   * under real skin, so its shadows are never grey). `paint` multiplies in per-vertex tints
-   * (flushed cheeks, shaded sockets and jaw); only use it on geometry that has colours.
+   * Skin: soft and slightly satin, with a little warm light kept in the shadows (light scatters
+   * under real skin, so its shadows are never grey) and a peach sheen at the edges. `paint`
+   * multiplies in per-vertex tints (flushed cheeks, shaded sockets and jaw); only use it on
+   * geometry that has colours.
    */
   const skin = (hex: string | number, double = false, paint = false) =>
     keep(`s${hex}${double ? 'd' : ''}${paint ? 'p' : ''}`, () => {
       const c = new THREE.Color(hex);
-      return new THREE.MeshToonMaterial({
+      return new THREE.MeshPhysicalMaterial({
         color: hex,
-        gradientMap: grad,
         side: double ? THREE.DoubleSide : THREE.FrontSide,
         vertexColors: paint,
+        roughness: 0.56,
+        specularIntensity: 0.32,
+        sheen: 0.45,
+        sheenRoughness: 0.5,
+        sheenColor: new THREE.Color(1, 0.78, 0.68),
         emissive: new THREE.Color(c.r, c.g * 0.42, c.b * 0.3),
-        emissiveIntensity: 0.16,
+        emissiveIntensity: 0.2,
       });
     });
   const basic = (hex: string | number) =>
@@ -287,6 +413,8 @@ interface PartOpts {
   shadow?: boolean;
   pos?: [number, number, number];
   rot?: [number, number, number];
+  /** Surface finish; by default worked out from which of the look's colours the part uses. */
+  finish?: Finish;
 }
 
 /* ---------------- geometry ---------------- */
@@ -297,6 +425,37 @@ const toV = (p: P3) => (p instanceof THREE.Vector3 ? p : new V3(p[0], p[1], p[2]
 function ellipsoid(rx: number, ry: number, rz: number, ws = 28, hs = 18) {
   const g = new THREE.SphereGeometry(1, ws, hs);
   g.scale(rx, ry, rz);
+  return g;
+}
+/**
+ * An upper arm (or the sleeve over it) hanging from the shoulder joint at y=0 to the elbow at
+ * -len. The top is a tall rounded deltoid cap: widest a little below the joint and curving
+ * gently over to a low crown, so the shoulder reads round from the side and the front instead
+ * of as a flattened lid with a hard rim. Below the cap the arm tapers to the elbow (`rBot`,
+ * matching the forearm) with a slight biceps swell.
+ */
+function upperArmGeo(rTop: number, rBot: number, len: number, del = 0.12, seg = 22) {
+  const r0 = rTop * (1 + del);
+  // widest point below the joint, and the crown only a little above it (the shoulder line)
+  const h1 = r0 * 0.9;
+  const H = h1 + r0 * 0.42;
+  const pts: THREE.Vector2[] = [];
+  for (let i = 0; i <= 10; i += 1) {
+    const a = (i / 10) * (Math.PI / 2);
+    pts.push(new THREE.Vector2(r0 * Math.sin(a) + 1e-4, -h1 + H * Math.cos(a)));
+  }
+  for (let i = 1; i <= 18; i += 1) {
+    const t = i / 18;
+    const bic = 0.035 * rTop * Math.exp(-(((t - 0.55) / 0.18) ** 2));
+    pts.push(new THREE.Vector2(rBot + (r0 - rBot) * (1 - t) ** 1.4 + bic, lerp(-h1, -len, t)));
+  }
+  for (let i = 1; i <= 8; i += 1) {
+    const a = (i / 8) * (Math.PI / 2);
+    pts.push(new THREE.Vector2(rBot * Math.cos(a) + 1e-4, -len - rBot * Math.sin(a)));
+  }
+  // the lathe winds bottom to top (as `capsule` does) so the faces point outward
+  const g = new THREE.LatheGeometry(pts.reverse(), seg);
+  weldNormals(g);
   return g;
 }
 /** Top centre at y=0, extends down to -len. `cap` flattens the rounded top (1 = a hemisphere). */
@@ -499,8 +658,8 @@ const NECK_Y = 0.358 * TORSO_Y;
 const SHOULDER_Y = 0.3 * TORSO_Y;
 /** Upper arm and forearm (metres); the hand adds about 0.17. */
 const UPPER_ARM = 0.27;
-/** The sleeve head is flattened so it meets the shoulder line instead of standing above it. */
-const ARM_CAP = 0.5;
+/** How much of the chest's swell pushes sideways (the rest pushes forward). */
+const CHEST_SIDE = 0.4;
 const FOREARM = 0.24;
 const NOSE_TIP_Y = -0.09;
 const g2 = (x: number, s: number) => Math.exp(-(x * x) / (s * s));
@@ -681,6 +840,7 @@ const polar = (ph: number, th: number) =>
 export function buildToon(look: ToonLook): ToonRig {
   const kit = makeKit();
   const geos: THREE.BufferGeometry[] = [];
+  const finishOf = (color: string | number) => finishFor(look, color);
   const part = (
     geo: THREE.BufferGeometry,
     color: string | number,
@@ -693,10 +853,10 @@ export function buildToon(look: ToonLook): ToonRig {
       o.mat ??
         (color === look.skin
           ? kit.skin(color, o.double, !!geo.attributes.color)
-          : kit.toon(color, o.double)),
+          : kit.toon(color, o.double, o.finish ?? finishOf(color))),
     );
     m.castShadow = o.shadow !== false;
-    if (o.outline !== 0) {
+    if (o.outline !== 0 && OUTLINE_K > 0) {
       addSmoothNormals(geo);
       const ol = new THREE.Mesh(geo, kit.outline((o.outline ?? 0.26) * OUTLINE_K));
       ol.castShadow = false;
@@ -725,7 +885,67 @@ export function buildToon(look: ToonLook): ToonRig {
   const legWorld = new THREE.Group();
 
   // hips / seat
-  part(ellipsoid(F.seat[0] * tw, 0.115, F.seat[1]), look.pants, pelvis, { pos: [0, -0.04, 0] });
+  // Trousers have no pouch: below the waist the front falls flat behind the thighs' fronts
+  // and the crotch is a narrow seam where the inseams meet, so the seat's lower front is
+  // pulled back and its bottom narrowed (`seatFront`). Same cloth colour as the legs; the
+  // thighs' own shadow darkens the crotch.
+  const SEAT_RY = 0.115;
+  /** Depth factor of the seat's front at `yl` (height from the seat's centre). */
+  const seatFront = (yl: number) => 1 - 0.34 * sstep(-yl / SEAT_RY / 0.75);
+  {
+    const g = ellipsoid(F.seat[0] * tw, SEAT_RY, F.seat[1], 32, 22);
+    const p = g.attributes.position!;
+    for (let i = 0; i < p.count; i += 1) {
+      const y = p.getY(i);
+      const low = sstep(-y / SEAT_RY / 0.75);
+      if (p.getZ(i) > 0) p.setZ(i, p.getZ(i) * seatFront(y));
+      // narrow toward the crotch so it tucks between the thighs instead of a round bulb
+      p.setX(i, p.getX(i) * (1 - 0.18 * low));
+    }
+    g.computeVertexNormals();
+    part(g, look.pants, pelvis, { pos: [0, -0.04, 0], finish: 'weave' });
+  }
+  // Tailored front: one flat panel across both thighs' tops, flush with their fronts, so
+  // the legs only part below a short crotch instead of the round thigh tops leaving a V.
+  // Its top sits inside the seat and its sides tuck inside the thighs.
+  const PANEL_X = GAIT.hipHalf + F.thigh[0] * 0.82;
+  const PANEL_TOP = 0.0;
+  /** Bottom edge: the crotch at the centre, dropping under the thighs at the sides. */
+  // the centre reaches below the seat's bottom (-0.155), so the seat never peeks out under it
+  const panelBot = (x: number) => -GAIT.hipDrop - 0.102 - 0.04 * (Math.abs(x) / PANEL_X) ** 1.5;
+  /** Depth of the panel's front at (x, y), pelvis space. */
+  const panelZ = (x: number, y: number) => {
+    const e = Math.min(1, Math.abs(x) / (PANEL_X * 1.01));
+    const across = Math.sqrt(Math.max(0, 1 - e ** 6));
+    const flat = (F.thigh[0] + 0.004) * across;
+    // Toward its bottom the panel sinks just inside the thigh's front, so it ends with no
+    // visible edge; between the legs it rolls back into a short crotch fold.
+    const off = Math.abs(Math.abs(x) - GAIT.hipHalf);
+    const r = F.thigh[0] - 0.004;
+    const inner = off < r ? Math.sqrt(r * r - off * off) - 0.016 : 0.02;
+    // a steep sink, so it crosses the thigh's surface along a clean line, not a ragged band
+    const t = sstep((panelBot(x) + 0.022 - y) / 0.022);
+    return lerp(flat, Math.min(flat, Math.max(0.02, inner)), t);
+  };
+  if (look.bottom !== 'skirt')
+    part(
+      surf(
+        (u, v, o) => {
+          // the top stays inside the seat's width (slim builds have a narrower seat), so a
+          // twisting torso never shows its corners through the top's hem
+          const wTop = Math.min(PANEL_X, F.seat[0] * tw * 0.86);
+          const x = (u * 2 - 1) * lerp(wTop, PANEL_X, sstep(v / 0.6));
+          const y = lerp(PANEL_TOP, panelBot(x), v);
+          o.set(x, y, panelZ(x, y));
+        },
+        40,
+        16,
+      ),
+      look.pants,
+      pelvis,
+      // no cast shadow: its sunk edge would draw a ragged shadow line on the thighs
+      { double: true, finish: 'weave', outline: 0, shadow: false },
+    );
   const hips = [new THREE.Object3D(), new THREE.Object3D()];
   hips[0]!.position.set(GAIT.hipHalf, -GAIT.hipDrop, 0);
   hips[1]!.position.set(-GAIT.hipHalf, -GAIT.hipDrop, 0);
@@ -801,7 +1021,8 @@ export function buildToon(look: ToonLook): ToonRig {
       start,
       len,
     );
-    // shape the chest: the cloth swells over it (layers inside follow in proportion)
+    // shape the chest: the cloth swells over it (layers inside follow in proportion), forward
+    // more than sideways, so the side of the chest under the arm stays flat
     const p = g.attributes.position!;
     for (let i = 0; i < p.count; i += 1) {
       const x = p.getX(i);
@@ -809,8 +1030,8 @@ export function buildToon(look: ToonLook): ToonRig {
       const z = p.getZ(i);
       const r = Math.hypot(x, z);
       if (r < 1e-5) continue;
-      const k = 1 + chestR(Math.atan2(x, z), y) / Math.max(rAt(y), 1e-5);
-      p.setXYZ(i, x * k, y, z * k);
+      const k = chestR(Math.atan2(x, z), y) / Math.max(rAt(y), 1e-5);
+      p.setXYZ(i, x * (1 + k * CHEST_SIDE), y, z * (1 + k));
     }
     g.scale(1, 1, ZS);
     weldNormals(g);
@@ -820,9 +1041,13 @@ export function buildToon(look: ToonLook): ToonRig {
   const rAt = (y: number) => profileAt(TPROF, y) * tw;
   /** A point on the torso at an angle (0 = front) and height, lifted off the cloth. */
   const tp = (a: number, y: number, lift = 0.004) => {
-    const r = rAt(y) + chestR(a, y);
+    const r = rAt(y);
+    const c = chestR(a, y);
     const n = new V3(Math.sin(a), 0, Math.cos(a) / ZS).normalize();
-    return new V3(r * Math.sin(a), y, r * Math.cos(a) * ZS).addScaledVector(n, lift);
+    return new V3((r + c * CHEST_SIDE) * Math.sin(a), y, (r + c) * Math.cos(a) * ZS).addScaledVector(
+      n,
+      lift,
+    );
   };
   /** A drawn line (seam, crease, pocket) in a flat colour. */
   const stroke = (pts: P3[], r: number, color: number, parent: THREE.Object3D = body) =>
@@ -838,6 +1063,30 @@ export function buildToon(look: ToonLook): ToonRig {
       { mat: flat(color), outline: 0, shadow: false },
     );
   const shade = (hex: string, k: number) => new THREE.Color(hex).multiplyScalar(k).getHex();
+  /** A polished brass belt buckle: a bevelled frame with the belt showing through it. */
+  const buckle = (at: THREE.Vector3, w: number, h: number, belt: number) => {
+    const g = new THREE.Group();
+    g.position.copy(at);
+    body.add(g);
+    part(new RoundedBoxGeometry(w, h, 0.007, 2, 0.0025), BRASS, g, {
+      finish: 'metal',
+      outline: 0,
+      shadow: false,
+    });
+    part(new THREE.BoxGeometry(w * 0.62, h * 0.52, 0.002), belt, g, {
+      pos: [0, 0, 0.0034],
+      finish: 'leather',
+      outline: 0,
+      shadow: false,
+    });
+    part(new THREE.CylinderGeometry(0.0014, 0.0014, w * 0.5, 8), BRASS, g, {
+      pos: [0, 0, 0.0048],
+      rot: [0, 0, Math.PI / 2],
+      finish: 'metal',
+      outline: 0,
+      shadow: false,
+    });
+  };
   part(lathe(TPROF, 56, OPEN, Math.PI * 2 - OPEN * 2), look.outfit, body, { double: true });
   if (open) {
     part(
@@ -906,14 +1155,10 @@ export function buildToon(look: ToonLook): ToonRig {
       ),
       skirted ? shade(look.pants, 0.86) : leather,
       body,
-      { double: true, outline: 0.14 },
+      { double: true, outline: 0.14, finish: skirted ? 'weave' : 'leather' },
     );
     if (!skirted) {
-      part(new THREE.BoxGeometry(0.036, 0.03, 0.008), '#C9A43A', body, {
-        pos: tp(0, -0.079, 0.012).toArray() as [number, number, number],
-        outline: 0.12,
-        shadow: false,
-      });
+      buckle(tp(0, -0.079, 0.012), 0.036, 0.03, leather);
       // belt loops in the trouser cloth
       for (const a of [0.55, -0.55, 1.45, -1.45, 2.6, -2.6])
         stroke(
@@ -1046,29 +1291,41 @@ export function buildToon(look: ToonLook): ToonRig {
 
   // clothing details: lapels, collar, buttons, pockets, seams, belt
   /** Shirt collar points folded down from the stand. */
-  const collarPoints = (color: string, lift = 0) => {
+  const collarPoints = (color: string, lift = 0, reach = 1) => {
     for (const sd of [1, -1]) {
+      // A leaf between the fold (round the neck, v = 0) and its outer edge (v = 1); u runs from
+      // the front, where the fold meets the top button and the edge comes to a sharp point, back
+      // to the shoulder, where the leaf narrows under the stand. `reach` < 1 keeps it inside
+      // a jacket's lapels.
       const at = (u: number, v: number) => {
-        // u: from the front edge (by the top button) to the back edge (toward the shoulder)
-        const front = lerp(0.04, 0.17, v * v);
-        const back = lerp(0.42, 0.24, v);
-        const a = sd * lerp(front, back, u);
-        return tp(a, lerp(0.354, 0.29, v * (1 - 0.45 * u)), 0.01 + lift + 0.004 * (1 - v));
+        const fold = { a: lerp(0.03, 0.44 * reach, u), y: 0.356 - 0.003 * u };
+        // the outer edge: from the point it runs out almost level, then rises to the shoulder
+        const edge = {
+          a: lerp(0.15 * reach, 0.45 * reach, u),
+          y: lerp(0.356 - 0.05 * reach, 0.352, Math.pow(u, 1.3)),
+        };
+        const a = sd * lerp(fold.a, edge.a, v);
+        // the leaf rolls over the fold and lies flat on the chest toward its edge
+        const roll = 0.006 * Math.sin(Math.PI * Math.min(1, v * 1.6)) * (1 - u);
+        // a pressed collar stands a little proud of the chest toward its point, so it catches
+        // the light and casts a soft shadow instead of reading as a line drawn on the shirt
+        const stand = 0.0045 * v * (1 - 0.6 * u);
+        return tp(a, lerp(fold.y, edge.y, v), 0.009 + lift + roll + 0.002 * (1 - v) + stand);
       };
       part(
-        surf((u, v, o) => o.copy(at(u, v)), 6, 6),
+        surf((u, v, o) => o.copy(at(u, v)), 14, 8),
         color,
         body,
-        { double: true, outline: 0.14, shadow: false },
+        { double: true, outline: 0.14 },
       );
-      // the leaf's edge: down the front to the point, then back along its lower edge
+      // the leaf's edge: down the front to the point, then back along its outer edge
       stroke(
-        [at(0, 0.1), at(0, 0.55), at(0, 1), at(0.5, 1), at(1, 1)].map((q) => {
+        [at(0, 0.05), at(0, 0.5), at(0, 1), at(0.15, 1), at(0.4, 1), at(0.7, 1)].map((q) => {
           q.z += 0.0012;
           return q;
         }),
-        0.0019,
-        shade(color, 0.78),
+        0.0017,
+        shade(color, 0.74),
       );
     }
   };
@@ -1099,8 +1356,8 @@ export function buildToon(look: ToonLook): ToonRig {
       shade(cloth, 0.8),
     );
     for (const y of ys)
-      part(new THREE.SphereGeometry(0.0062, 10, 6), 0, body, {
-        mat: flat(shade(cloth, 0.66)),
+      part(new THREE.SphereGeometry(0.0062, 12, 8), shade(cloth, 0.72), body, {
+        finish: 'gloss',
         pos: tp(0, y, 0.008).toArray() as [number, number, number],
         outline: 0,
         shadow: false,
@@ -1113,14 +1370,16 @@ export function buildToon(look: ToonLook): ToonRig {
         (u, v, o) => {
           const y = lerp(0.325, bottom, v);
           const half = v < 0.88 ? lerp(0.06, 0.15, v / 0.88) : 0.15 * (1 - (v - 0.88) / 0.12);
-          o.copy(tp((u * 2 - 1) * Math.max(half, 0.004), y, 0.012 + 0.004 * v));
+          const x = u * 2 - 1;
+          // the blade is rounded across (a lined silk tie), so the light rolls over it
+          o.copy(tp(x * Math.max(half, 0.004), y, 0.012 + 0.004 * v + 0.0035 * (1 - x * x)));
         },
-        4,
-        16,
+        10,
+        20,
       ),
       color,
       body,
-      { double: true, outline: 0.12, shadow: false },
+      { double: true, outline: 0.12, finish: 'silk' },
     );
     // the knot: a small wedge, wider at the top, sitting between the collar points
     part(
@@ -1131,16 +1390,16 @@ export function buildToon(look: ToonLook): ToonRig {
             tp(
               x * lerp(0.105, 0.064, v),
               lerp(0.35, 0.318, v),
-              0.0135 + 0.005 * (1 - x * x) * Math.sin(Math.PI * (0.15 + 0.7 * v)),
+              0.0135 + 0.008 * (1 - x * x) * Math.sin(Math.PI * (0.15 + 0.7 * v)),
             ),
           );
         },
+        12,
         8,
-        6,
       ),
       shade(color, 0.92),
       body,
-      { double: true, outline: 0.12, shadow: false },
+      { double: true, outline: 0.12, shadow: false, finish: 'silk' },
     );
     // the dimple under the knot
     stroke([tp(0, 0.314, 0.0175), tp(0, 0.285, 0.0165)], 0.0016, shade(color, 0.7));
@@ -1329,14 +1588,15 @@ export function buildToon(look: ToonLook): ToonRig {
       );
     }
     // the shirt collar (folded down, lying inside the lapels) and its stand
-    collarPoints(look.inner);
+    collarPoints(look.inner, 0, 0.75);
     collarStand(look.inner, 0.42);
     // breast pocket
     stroke([tp(0.58, 0.205), tp(0.78, 0.21), tp(0.98, 0.205)], 0.004, shade(look.outfit, 0.68));
     // buttons on the jacket edge
     for (const y of [0.04, -0.035])
-      part(new THREE.SphereGeometry(0.011, 12, 8), shade(look.trim, 0.7), body, {
+      part(new THREE.SphereGeometry(0.011, 16, 10), shade(look.trim, 0.7), body, {
         pos: tp(bs * (OPEN + 0.045), y, 0.006).toArray() as [number, number, number],
+        finish: 'gloss',
         outline: 0.1,
         shadow: false,
       });
@@ -1396,27 +1656,36 @@ export function buildToon(look: ToonLook): ToonRig {
 
   if (jacket && !zip && look.bottom === 'trousers') {
     // belt across the opening, with a buckle
-    stroke(
-      [-1, -0.5, 0, 0.5, 1].map((k) => tp(k * (OPEN + 0.04), -0.078, 0.006)),
-      0.012,
+    part(
+      taperTube(
+        [-1, -0.5, 0, 0.5, 1].map((k) => tp(k * (OPEN + 0.04), -0.078, 0.006)),
+        (t) => 0.012 * (0.55 + 0.45 * Math.sin(Math.PI * t)),
+        25,
+        6,
+      ),
       leather,
+      body,
+      { finish: 'leather', outline: 0, shadow: false },
     );
-    part(new THREE.BoxGeometry(0.034, 0.026, 0.008), '#C9A43A', body, {
-      pos: tp(0, -0.078, 0.016).toArray() as [number, number, number],
-      outline: 0.12,
-      shadow: false,
-    });
+    buckle(tp(0, -0.078, 0.016), 0.034, 0.026, leather);
   }
 
   if (look.bottom !== 'skirt') {
     // fly and front pockets, below the top's hem
-    const ep = (x: number, y: number): P3 => {
-      const dx = x / (F.seat[0] * tw);
-      const dy = (y + 0.04) / 0.115;
-      return [x, y, F.seat[1] * Math.sqrt(Math.max(0, 1 - dx * dx - dy * dy)) + 0.0025];
+    const ep = (x: number, y: number, front = true): P3 => {
+      const yl = y + 0.04;
+      const low = sstep(-yl / SEAT_RY / 0.75);
+      const dx = x / (F.seat[0] * tw * (1 - 0.18 * low));
+      const dy = yl / SEAT_RY;
+      const z = F.seat[1] * Math.sqrt(Math.max(0, 1 - dx * dx - dy * dy));
+      if (!front) return [x, y, z + 0.0025];
+      // on the front the stitching lies on whichever is outermost: seat or front panel
+      const onPanel = Math.abs(x) < PANEL_X && y < PANEL_TOP && y > panelBot(x);
+      return [x, y, Math.max(z * seatFront(yl), onPanel ? panelZ(x, y) : 0) + 0.0025];
     };
     const ink = shade(look.pants, 0.72);
-    stroke([ep(0.014, -0.08), ep(0.014, -0.115), ep(0.004, -0.135)], 0.0022, ink, pelvis);
+    // fly: a short J-stitch that ends above the crotch seam
+    stroke([ep(0.014, -0.075), ep(0.014, -0.105), ep(0.005, -0.12)], 0.0022, ink, pelvis);
     for (const sd of [1, -1]) {
       stroke(
         [ep(sd * 0.075, -0.078), ep(sd * 0.1, -0.1), ep(sd * 0.128, -0.118)],
@@ -1426,7 +1695,7 @@ export function buildToon(look: ToonLook): ToonRig {
       );
       // back pockets on the seat
       const bp = (x: number, y: number): P3 => {
-        const q = ep(sd * x, y) as [number, number, number];
+        const q = ep(sd * x, y, false) as [number, number, number];
         return [q[0], q[1], -q[2]];
       };
       stroke(
@@ -1565,7 +1834,7 @@ export function buildToon(look: ToonLook): ToonRig {
       e.position.set(-bk * 0.004, -0.056, 0.01);
       ear.add(e);
       part(new THREE.SphereGeometry(0.009, 12, 8), look.earrings, e, {
-        mat: kit.toon(look.earrings),
+        mat: kit.toon(look.earrings, false, 'metal'),
         pos: [0, -0.01, 0],
         outline: 0.1,
         shadow: false,
@@ -1581,10 +1850,29 @@ export function buildToon(look: ToonLook): ToonRig {
   const EYE = { x: 0.07, y: 0.004 };
   const irisTex = irisTexture(look.eyes);
   if (irisTex) kit.disposables.push(irisTex);
+  // wet, glossy eyes: the studio lights show as reflections; a glow keeps the colours clear
   const irisMat = irisTex
-    ? new THREE.MeshBasicMaterial({ map: irisTex, transparent: true })
+    ? new THREE.MeshPhysicalMaterial({
+        map: irisTex,
+        transparent: true,
+        roughness: 0.25,
+        clearcoat: 1,
+        clearcoatRoughness: 0.04,
+        emissive: 0xffffff,
+        emissiveMap: irisTex,
+        emissiveIntensity: 0.55,
+      })
     : flat(look.eyes);
   if (irisTex) kit.disposables.push(irisMat);
+  const scleraMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf2eeea,
+    roughness: 0.3,
+    clearcoat: 1,
+    clearcoatRoughness: 0.05,
+    emissive: 0xf2eeea,
+    emissiveIntensity: 0.55,
+  });
+  kit.disposables.push(scleraMat);
   for (const sd of [1, -1]) {
     const { p } = fp(sd * EYE.x, EYE.y, -0.004);
     const n = new V3(sd * 0.12, -0.03, 1).normalize();
@@ -1594,10 +1882,10 @@ export function buildToon(look: ToonLook): ToonRig {
     // the outer corner sits a little higher than the inner one (more so on a woman)
     eye.rotateZ(sd * (fem ? 0.1 : 0.05));
     // slightly larger eyes on a woman, slightly smaller under a man's heavier brow
-    eye.scale.setScalar(F.eye);
+    eye.scale.setScalar(F.eye * EYE_FILM);
     head.add(eye);
     part(ellipsoid(ER.x, ER.y, ER.z, 28, 18), 0, eye, {
-      mat: flat(0xf2eeea),
+      mat: scleraMat,
       outline: 0,
       shadow: false,
     });
@@ -1792,7 +2080,7 @@ export function buildToon(look: ToonLook): ToonRig {
       const fr = ring(0.043, 0.0045, 32);
       fr.rotateX(Math.PI / 2);
       const gl = part(fr, look.glasses, head, {
-        mat: kit.toon(look.glasses),
+        mat: kit.toon(look.glasses, false, 'gloss'),
         outline: 0,
         shadow: false,
       });
@@ -1808,7 +2096,7 @@ export function buildToon(look: ToonLook): ToonRig {
           ),
           look.glasses,
           head,
-          { mat: kit.toon(look.glasses), outline: 0, shadow: false },
+          { mat: kit.toon(look.glasses, false, 'gloss'), outline: 0, shadow: false },
         );
       part(
         taperTube(
@@ -1823,7 +2111,7 @@ export function buildToon(look: ToonLook): ToonRig {
         ),
         look.glasses,
         head,
-        { mat: kit.toon(look.glasses), outline: 0, shadow: false },
+        { mat: kit.toon(look.glasses, false, 'gloss'), outline: 0, shadow: false },
       );
     }
   }
@@ -2089,7 +2377,7 @@ export function buildToon(look: ToonLook): ToonRig {
   };
   // lip colour: the skin, redder and a little deeper (men), or a soft rose (women)
   const lipColor = mixHex(look.skin, fem ? '#C4525E' : '#A8564C', fem ? 0.58 : 0.4);
-  const lipMat = kit.toon(lipColor, true);
+  const lipMat = kit.toon(lipColor, true, 'silk');
   const mouthMeshes = {} as Record<
     'hole' | 'teeth' | 'tongue' | 'lipU' | 'lipL' | 'upper' | 'dimpleL' | 'dimpleR',
     THREE.Mesh
@@ -2292,7 +2580,16 @@ export function buildToon(look: ToonLook): ToonRig {
   };
   shapeMouth(CLOSED_MOUTH);
 
-  buildHair(look, head, part, danglers);
+  // hair is glossy; headwear (hijab, cap, beanie) in the accent colour is cloth
+  const hairPart: PartFn = (g, c, p, o = {}) =>
+    part(g, c, p, {
+      finish:
+        look.accent && c === look.accent && c !== look.hair && look.hairStyle !== 'mohawk'
+          ? 'cloth'
+          : 'hair',
+      ...o,
+    });
+  buildHair(look, head, hairPart, danglers);
 
   // arms and hands
   const arms: ArmRig[] = [];
@@ -2368,14 +2665,14 @@ export function buildToon(look: ToonLook): ToonRig {
       const sl = UPPER_ARM * 0.42;
       const r1 = F.upperArm[0] * bw;
       const r2 = lerp(F.upperArm[0], F.upperArm[1], 0.42) + 0.006;
-      part(capsule(r1 * 0.9, F.upperArm[1] * 0.9, UPPER_ARM, 20, 8, ARM_CAP), look.skin, sh);
-      part(capsule(r1, r2, sl, 22, 6, ARM_CAP), sleeve, sh);
+      part(upperArmGeo(r1 * 0.9, F.upperArm[1] * 0.9, UPPER_ARM, 0.12, 20), look.skin, sh);
+      part(upperArmGeo(r1, r2, sl, 0.1), sleeve, sh);
       // hem band in the trim colour
       part(capsule(r2 + 0.001, r2 + 0.001, 0.012, 22, 3), look.trim, sh, {
         pos: [0, -sl + 0.006, 0],
         outline: 0.12,
       });
-    } else part(capsule(F.upperArm[0] * bw, F.upperArm[1], UPPER_ARM, 20, 8, ARM_CAP), sleeve, sh);
+    } else part(upperArmGeo(F.upperArm[0] * bw, F.upperArm[1], UPPER_ARM), sleeve, sh);
     const el = new THREE.Group();
     el.position.set(0, -UPPER_ARM, 0);
     el.rotation.order = 'XZY';
@@ -2769,7 +3066,7 @@ export function buildToon(look: ToonLook): ToonRig {
         shoe,
         { outline: 0.1, shadow: false },
       );
-      part(new THREE.BoxGeometry(0.016, 0.005, 0.006), '#C9A43A', shoe, {
+      part(new THREE.BoxGeometry(0.016, 0.005, 0.006), BRASS, shoe, {
         pos: [0, 0.0645, 0.042],
         rot: [-0.3, 0, 0],
         outline: 0.08,
@@ -2835,6 +3132,9 @@ export function buildToon(look: ToonLook): ToonRig {
     face: { lids, lowLids, gaze, brows, shapeMouth },
     danglers,
     shoulderY,
+    spineRest: spine.position.clone(),
+    // the middle of the band where the top overlaps the hips (hem at torso -0.09, to the waist)
+    spinePivot: TORSO_Y * -0.06,
     dispose() {
       for (const g of geos) g.dispose();
       for (const d of kit.disposables) d.dispose();
